@@ -45,7 +45,7 @@ Mục nào chưa có bằng chứng thì **không được tick**.
 | R2 | Tách 3 lớp: lõi / API / giao diện | `src/`, `api/`, `web/` | `src/explaintree/`, `api/main.py`, `web/src/App.jsx` | ☑ |
 | R3 | Unit ≥ 85% nhánh; đối chứng; Hypothesis; mutation | `tests/` | `pytest` 36 passed (97% nhánh), chưa chạy `mutmut` | ☐ |
 | R4 | README, phiên bản thư viện, tập lệnh tái lập, seed cố định | `README.md`, `experiments/` | `README.md`, `pyproject.toml`, `experiments/run_all.py` | ☑ |
-| R5 | Nguồn, giấy phép, ngày truy cập dữ liệu | `data/DATA_SOURCES.md` | `Project/data/DATA_SOURCES.md` (đã tra cứu UCI CC BY 4.0 ngày 2026-12-20) | ☑ |
+| R5 | Nguồn, giấy phép, ngày truy cập dữ liệu | `data/DATA_SOURCES.md` | `data/DATA_SOURCES.md` (đã tra cứu UCI CC BY 4.0 ngày 2026-12-20) | ☑ |
 | R6 | Giao diện, xử lý lỗi nhập, có giải thích | `web/`, `api/` | `api/main.py` (4xx tiếng Việt), `web/src/App.jsx` | ☑ |
 | R7 | Chạy bằng một lệnh hoặc triển khai demo | `docker-compose.yml`, `Makefile` | `docker-compose.yml`, `Makefile`, `README.md` | ☑ |
 | R8 | Đo hiệu năng, profiler, một vòng tối ưu trước/sau | `experiments/` | Đã có `median`/`IQR` và `profile_credit.txt`; chưa làm vòng tối ưu sau | ☐ |
@@ -64,7 +64,7 @@ Mục nào chưa có bằng chứng thì **không được tick**.
 
 ## Các giai đoạn
 
-- ☑ GĐ1 Đề cương (`Project/docs/de_cuong.md`, khung thư mục chuẩn, `Project/README.md`)
+- ☑ GĐ1 Đề cương (`docs/de_cuong.md`, khung thư mục chuẩn, `README.md`)
 - ☐ GĐ2 Lõi thuật toán
 - ☐ GĐ3 Sản phẩm thử nghiệm
 - ☐ GĐ4 Hoàn thiện và bảo vệ
