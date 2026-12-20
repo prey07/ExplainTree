@@ -33,7 +33,7 @@ Mục nào chưa có bằng chứng thì **không được tick**.
 | Mã | Yêu cầu | Nơi thực hiện | Bằng chứng | Xong |
 |---|---|---|---|---|
 | N1 | ≥ 3 bộ dữ liệu có giấy phép; accuracy và F1, kiểm chứng chéo 10 lần | `data/`, `experiments/results/` | `experiments/results/summary.csv` (Credit, Mushroom, Adult) | ☑ |
-| N2 | So với scikit-learn, giải thích khác biệt | `experiments/`, báo cáo | `experiments/results/summary.csv` (cột `sklearn_acc`) | ☑ |
+| N2 | So với scikit-learn, giải thích khác biệt | `experiments/`, báo cáo | Chờ so sánh cùng 10-fold CV, F1 và giải thích khác biệt | ☐ |
 | N3 | Thảo luận thiên lệch dữ liệu và giới hạn | báo cáo | Đã tạo khung chương trong `report/main.tex` | ☐ |
 | MR | **Hướng mở rộng (bắt buộc ở mức khá):** kiểm tra công bằng theo nhóm | `src/explaintree/eval/fairness.py` | `src/explaintree/eval/fairness.py`, `experiments/results/fairness_adult.csv` | ☑ |
 
@@ -49,7 +49,7 @@ Mục nào chưa có bằng chứng thì **không được tick**.
 | R6 | Giao diện, xử lý lỗi nhập, có giải thích | `web/`, `api/` | `api/main.py` (4xx tiếng Việt), `web/src/App.jsx` | ☑ |
 | R7 | Chạy bằng một lệnh hoặc triển khai demo | `docker-compose.yml`, `Makefile` | `docker-compose.yml`, `Makefile`, `README.md` | ☑ |
 | R8 | Đo hiệu năng, profiler, một vòng tối ưu trước/sau | `experiments/` | Đã có `median`/`IQR` và `profile_credit.txt`; chưa làm vòng tối ưu sau | ☐ |
-| R9 | CI (test, độ phủ, mypy, Lean) + pull request có người duyệt | `.github/workflows/ci.yml` | `.github/workflows/ci.yml` | ☑ |
+| R9 | CI (test, độ phủ, mypy, Lean) + pull request có người duyệt | `.github/workflows/ci.yml` | Chưa có bằng chứng CI chạy xanh trên GitHub và PR được duyệt | ☐ |
 
 ## Hồ sơ nộp
 
