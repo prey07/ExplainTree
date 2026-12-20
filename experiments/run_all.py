@@ -11,7 +11,7 @@ import time
 from io import StringIO
 from pathlib import Path
 
-from explaintree.data import Dataset, apply_imputer, fit_imputer, load_csv, train_test_split
+from explaintree.data import Dataset, apply_imputer, fit_imputer, load_csv
 from explaintree.eval import compute_metrics, group_fairness_audit, k_fold_cross_validate
 from explaintree.tree import build_tree, predict
 
@@ -26,52 +26,98 @@ def _load_or_skip(path: Path, target: str) -> Dataset | None:
     return load_csv(path, target_column=target)
 
 
-def _compare_with_sklearn(dataset: Dataset, seed: int = 42) -> dict[str, float] | None:
-    """So sánh độ chính xác trên cùng chia train/test với DecisionTreeClassifier (N2)."""
+def _subset_dataset(dataset: Dataset, indices: list[int]) -> Dataset:
+    """Tạo Dataset con từ danh sách chỉ số (khớp với eval/metrics.py)."""
+    rows = [dict(dataset.rows[i]) for i in indices]
+    labels = [dataset.labels[i] for i in indices]
+    missing_counts = {feat: sum(1 for r in rows if r[feat] is None) for feat in dataset.features}
+    return Dataset(
+        features=list(dataset.features),
+        target=dataset.target,
+        feature_types=dict(dataset.feature_types),
+        rows=rows,
+        labels=labels,
+        missing_counts=missing_counts,
+    )
+
+
+def _encode_rows(
+    dataset: Dataset,
+    rows: list[dict[str, float | str | None]],
+    vocab: dict[str, dict[str, int]],
+    *,
+    fit_vocab: bool,
+) -> list[list[float]]:
+    """Mã hóa cột rời rạc sang số nguyên để truyền cho scikit-learn (chỉ để đối chứng)."""
+    encoded: list[list[float]] = []
+    for r in rows:
+        vec: list[float] = []
+        for f in dataset.features:
+            val = r[f]
+            if dataset.feature_types[f] == "numeric":
+                vec.append(float(val) if isinstance(val, (int, float)) else 0.0)
+            else:
+                mapping = vocab.setdefault(f, {})
+                key = str(val)
+                if key not in mapping:
+                    if fit_vocab:
+                        mapping[key] = len(mapping)
+                    else:
+                        vec.append(-1.0)
+                        continue
+                vec.append(float(mapping[key]))
+        encoded.append(vec)
+    return encoded
+
+
+def _sklearn_kfold_cv(
+    dataset: Dataset,
+    *,
+    k: int = 10,
+    max_depth: int = 8,
+    seed: int = 42,
+) -> dict[str, float] | None:
+    """Chạy DecisionTreeClassifier của scikit-learn trên đúng cùng chia 10-fold CV (N2)."""
     try:
         from sklearn.tree import DecisionTreeClassifier  # type: ignore[import-untyped]
     except ImportError:
         print("[BỎ QUA] Chưa cài scikit-learn.")
         return None
 
-    train_raw, test_raw = train_test_split(dataset, test_ratio=0.2, seed=seed)
-    plan = fit_imputer(train_raw)
-    train_clean = apply_imputer(train_raw, plan)
-    test_clean = apply_imputer(test_raw, plan)
+    indices = list(range(len(dataset)))
+    random.Random(seed).shuffle(indices)
+    folds = [indices[i::k] for i in range(k)]
 
-    ours = build_tree(train_clean, criterion="id3", max_depth=8)
-    ours_preds = predict(ours, test_clean.rows)
-    ours_metrics = compute_metrics(test_clean.labels, ours_preds)
+    accs: list[float] = []
+    f1_macros: list[float] = []
+    f1_weighteds: list[float] = []
 
-    # Mã hóa rời rạc đơn giản sang số nguyên để truyền cho sklearn (chỉ để đối chứng).
-    vocab: dict[str, dict[str, int]] = {}
-    def encode(rows: list[dict[str, float | str | None]]) -> list[list[float]]:
-        encoded: list[list[float]] = []
-        for r in rows:
-            vec: list[float] = []
-            for f in dataset.features:
-                val = r[f]
-                if dataset.feature_types[f] == "numeric":
-                    vec.append(float(val) if isinstance(val, (int, float)) else 0.0)
-                else:
-                    mapping = vocab.setdefault(f, {})
-                    key = str(val)
-                    if key not in mapping:
-                        mapping[key] = len(mapping)
-                    vec.append(float(mapping[key]))
-            encoded.append(vec)
-        return encoded
+    for fold_idx in range(k):
+        val_idx = folds[fold_idx]
+        train_idx = [idx for j, f in enumerate(folds) if j != fold_idx for idx in f]
+        train_raw = _subset_dataset(dataset, train_idx)
+        val_raw = _subset_dataset(dataset, val_idx)
 
-    clf = DecisionTreeClassifier(criterion="entropy", max_depth=8, random_state=seed)
-    clf.fit(encode(train_clean.rows), train_clean.labels)
-    sk_preds = list(clf.predict(encode(test_clean.rows)))
-    sk_metrics = compute_metrics(test_clean.labels, sk_preds)
+        plan = fit_imputer(train_raw)
+        train_clean = apply_imputer(train_raw, plan)
+        val_clean = apply_imputer(val_raw, plan)
+
+        vocab: dict[str, dict[str, int]] = {}
+        x_train = _encode_rows(dataset, train_clean.rows, vocab, fit_vocab=True)
+        x_val = _encode_rows(dataset, val_clean.rows, vocab, fit_vocab=False)
+
+        clf = DecisionTreeClassifier(criterion="entropy", max_depth=max_depth, random_state=seed)
+        clf.fit(x_train, train_clean.labels)
+        sk_preds = [str(p) for p in clf.predict(x_val)]
+        metrics = compute_metrics(val_clean.labels, sk_preds)
+        accs.append(metrics.accuracy)
+        f1_macros.append(metrics.f1_macro)
+        f1_weighteds.append(metrics.f1_weighted)
 
     return {
-        "ours_acc": ours_metrics.accuracy,
-        "ours_f1_macro": ours_metrics.f1_macro,
-        "sklearn_acc": sk_metrics.accuracy,
-        "sklearn_f1_macro": sk_metrics.f1_macro,
+        "sklearn_cv10_acc": sum(accs) / k,
+        "sklearn_cv10_f1_macro": sum(f1_macros) / k,
+        "sklearn_cv10_f1_weighted": sum(f1_weighteds) / k,
     }
 
 
@@ -158,7 +204,7 @@ def main() -> None:
                 labels=[ds.labels[i] for i in idx],
             )
         cv = k_fold_cross_validate(ds, k=10, criterion="id3", max_depth=8, seed=42)
-        comp = _compare_with_sklearn(ds, seed=42) or {}
+        sk_cv = _sklearn_kfold_cv(ds, k=10, max_depth=8, seed=42) or {}
         bench = _benchmark_build(ds, repeats=5)
         summary_rows.append([
             name,
@@ -166,7 +212,9 @@ def main() -> None:
             f"{cv.mean_accuracy:.4f}",
             f"{cv.mean_f1_macro:.4f}",
             f"{cv.mean_f1_weighted:.4f}",
-            f"{comp.get('sklearn_acc', 0.0):.4f}",
+            f"{sk_cv.get('sklearn_cv10_acc', 0.0):.4f}",
+            f"{sk_cv.get('sklearn_cv10_f1_macro', 0.0):.4f}",
+            f"{sk_cv.get('sklearn_cv10_f1_weighted', 0.0):.4f}",
             f"{bench['median_s']:.4f}",
             f"{bench['q1_s']:.4f}",
             f"{bench['q3_s']:.4f}",
@@ -182,7 +230,8 @@ def main() -> None:
             writer = csv.writer(f)
             writer.writerow([
                 "dataset", "n_rows", "cv10_acc", "cv10_f1_macro", "cv10_f1_weighted",
-                "sklearn_acc", "bench_median_s", "bench_q1_s", "bench_q3_s",
+                "sklearn_cv10_acc", "sklearn_cv10_f1_macro", "sklearn_cv10_f1_weighted",
+                "bench_median_s", "bench_q1_s", "bench_q3_s",
             ])
             writer.writerows(summary_rows)
         print(f"Đã ghi kết quả vào {out_csv}")

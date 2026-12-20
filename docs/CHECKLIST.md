@@ -33,7 +33,7 @@ Mục nào chưa có bằng chứng thì **không được tick**.
 | Mã | Yêu cầu | Nơi thực hiện | Bằng chứng | Xong |
 |---|---|---|---|---|
 | N1 | ≥ 3 bộ dữ liệu có giấy phép; accuracy và F1, kiểm chứng chéo 10 lần | `data/`, `experiments/results/` | `experiments/results/summary.csv` (Credit, Mushroom, Adult) | ☑ |
-| N2 | So với scikit-learn, giải thích khác biệt | `experiments/`, báo cáo | Chờ so sánh cùng 10-fold CV, F1 và giải thích khác biệt | ☐ |
+| N2 | So với scikit-learn, giải thích khác biệt | `experiments/`, báo cáo | `experiments/results/summary.csv`, `experiments/results/N2_comparison.md` (cùng 10-fold CV, có F1 macro & weighted) | ☑ |
 | N3 | Thảo luận thiên lệch dữ liệu và giới hạn | báo cáo | Đã tạo khung chương trong `report/main.tex` | ☐ |
 | MR | **Hướng mở rộng (bắt buộc ở mức khá):** kiểm tra công bằng theo nhóm | `src/explaintree/eval/fairness.py` | `src/explaintree/eval/fairness.py`, `experiments/results/fairness_adult.csv` | ☑ |
 
