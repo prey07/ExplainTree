@@ -1,0 +1,6 @@
+name = "BooleanTree"
+version = "0.1.0"
+defaultTargets = ["BooleanTree"]
+
+[[lean_lib]]
+name = "BooleanTree"

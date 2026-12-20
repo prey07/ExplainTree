@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "feature/*"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  python-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          pip install -e ".[dev]"
+      - name: Lint with ruff
+        run: ruff check src api tests
+      - name: Type check with mypy
+        run: mypy src api tests
+      - name: Test with branch coverage >= 85%
+        run: pytest --cov=src/explaintree --cov-branch --cov-fail-under=85 --cov-report=term-missing
+
+  lean-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          lean-project-path: lean

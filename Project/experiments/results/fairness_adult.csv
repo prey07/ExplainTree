@@ -1,0 +1,8 @@
+sensitive_feature,group,count,positive_rate,dp_diff
+sex,Female,657,0.0928,0.1968
+sex,Male,1343,0.2897,0.1968
+race,Amer-Indian-Eskimo,20,0.2000,0.1548
+race,Asian-Pac-Islander,63,0.2381,0.1548
+race,Black,204,0.1225,0.1548
+race,Other,12,0.0833,0.1548
+race,White,1701,0.2381,0.1548

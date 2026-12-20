@@ -1,0 +1,23 @@
+         276674 function calls (276364 primitive calls) in 0.071 seconds
+
+   Ordered by: internal time
+   List reduced from 45 to 15 due to restriction <15>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+      384    0.006    0.000    0.042    0.000 C:\Users\Quang\Documents\toán rời rạc\ExplainTree\Project\src\explaintree\data\threshold.py:97(best_numeric_threshold)
+      335    0.005    0.000    0.009    0.000 C:\Users\Quang\Documents\toán rời rạc\ExplainTree\Project\src\explaintree\tree\metrics.py:19(_partition_labels)
+       64    0.005    0.000    0.067    0.001 C:\Users\Quang\Documents\toán rời rạc\ExplainTree\Project\src\explaintree\tree\builder.py:77(_find_best_split)
+      384    0.004    0.000    0.020    0.000 C:\Users\Quang\Documents\toán rời rạc\ExplainTree\Project\src\explaintree\data\threshold.py:32(_group_by_distinct_value)
+     7152    0.004    0.000    0.007    0.000 C:\Users\Quang\Documents\toán rời rạc\ExplainTree\Project\src\explaintree\data\threshold.py:47(_has_label_boundary)
+    10145    0.004    0.000    0.016    0.000 C:\Users\Quang\AppData\Local\Python\pythoncore-3.15-64\Lib\collections\__init__.py:605(__init__)
+     7353    0.004    0.000    0.006    0.000 C:\Users\Quang\Documents\toán rời rạc\ExplainTree\Project\src\explaintree\data\threshold.py:20(entropy_from_counts)
+    10145    0.004    0.000    0.011    0.000 C:\Users\Quang\AppData\Local\Python\pythoncore-3.15-64\Lib\collections\__init__.py:677(update)
+    29989    0.004    0.000    0.006    0.000 {built-in method builtins.isinstance}
+      398    0.003    0.000    0.004    0.000 {built-in method builtins.sorted}
+    31534    0.002    0.000    0.002    0.000 {method 'append' of 'list' objects}
+    23998    0.002    0.000    0.002    0.000 {method 'setdefault' of 'dict' objects}
+     9799    0.002    0.000    0.003    0.000 <frozen abc>:117(__instancecheck__)
+     2906    0.002    0.000    0.006    0.000 C:\Users\Quang\Documents\toán rời rạc\ExplainTree\Project\src\explaintree\data\threshold.py:71(_score_split)
+     2263    0.002    0.000    0.002    0.000 {built-in method _collections._count_elements}
+
+

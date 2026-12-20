@@ -1,0 +1,85 @@
+/-!
+# T3 (phần tồn tại): Mọi hàm Boole n biến đều biểu diễn được bằng cây quyết định
+
+Không phụ thuộc Mathlib, không dùng `sorry`, không thêm `axiom`.
+Chứng minh bằng quy nạp theo `n`:
+- Cây `BTree n` biểu diễn một hàm từ `Vector Bool n` (dạng `Fin n → Bool`) về `Bool`.
+- Với mọi `f : (Fin n → Bool) → Bool`, tồn tại cây `t : BTree n` sao cho
+  `eval t x = f x` với mọi `x`, và `leaves t ≤ 2^n`.
+-/
+
+namespace ExplainTree
+
+/-- Cây quyết định nhị phân trên `n` biến Boole (mỗi mức hỏi một biến). -/
+inductive BTree : Nat → Type where
+  | leaf : Bool → BTree n
+  | node : BTree n → BTree n → BTree (n + 1)
+
+/-- Đánh giá cây trên một bộ giá trị `x : Fin n → Bool`. -/
+def BTree.eval : {n : Nat} → BTree n → (Fin n → Bool) → Bool
+  | _, .leaf b, _ => b
+  | _, .node tFalse tTrue, x =>
+      if x ⟨0, Nat.zero_lt_succ _⟩ then
+        tTrue.eval (fun i => x i.succ)
+      else
+        tFalse.eval (fun i => x i.succ)
+
+/-- Đếm số lá của cây. -/
+def BTree.leaves : {n : Nat} → BTree n → Nat
+  | _, .leaf _ => 1
+  | _, .node tFalse tTrue => tFalse.leaves + tTrue.leaves
+
+/-- Xây dựng cây chuẩn cho hàm Boole `n` biến bằng tách theo biến đầu tiên. -/
+def buildTree : (n : Nat) → ((Fin n → Bool) → Bool) → BTree n
+  | 0, f => .leaf (f (fun i => nomatch i))
+  | n + 1, f =>
+      let fFalse := fun (rest : Fin n → Bool) => f (Fin.cons false rest)
+      let fTrue  := fun (rest : Fin n → Bool) => f (Fin.cons true rest)
+      .node (buildTree n fFalse) (buildTree n fTrue)
+
+/-- Tính đúng: `buildTree n f` biểu diễn chính xác `f` trên mọi đầu vào. -/
+theorem buildTree_correct :
+    ∀ (n : Nat) (f : (Fin n → Bool) → Bool) (x : Fin n → Bool),
+      (buildTree n f).eval x = f x
+  | 0, f, x => by
+      have h : (fun i : Fin 0 => nomatch i) = x := by
+        funext i
+        exact nomatch i
+      simp [buildTree, BTree.eval, h]
+  | n + 1, f, x => by
+      unfold buildTree BTree.eval
+      cases h0 : x ⟨0, Nat.zero_lt_succ n⟩ with
+      | false =>
+          have ih := buildTree_correct n (fun rest => f (Fin.cons false rest)) (fun i => x i.succ)
+          have hcons : Fin.cons false (fun i : Fin n => x i.succ) = x := by
+            funext i
+            cases i using Fin.cases with
+            | zero => simp [h0]
+            | succ j => simp
+          simpa [hcons] using ih
+      | true =>
+          have ih := buildTree_correct n (fun rest => f (Fin.cons true rest)) (fun i => x i.succ)
+          have hcons : Fin.cons true (fun i : Fin n => x i.succ) = x := by
+            funext i
+            cases i using Fin.cases with
+            | zero => simp [h0]
+            | succ j => simp
+          simpa [hcons] using ih
+
+/-- Cận trên số lá: `leaves (buildTree n f) ≤ 2^n`. -/
+theorem buildTree_leaves_le :
+    ∀ (n : Nat) (f : (Fin n → Bool) → Bool),
+      (buildTree n f).leaves ≤ 2 ^ n
+  | 0, _ => by simp [buildTree, BTree.leaves]
+  | n + 1, f => by
+      simp only [buildTree, BTree.leaves, Nat.pow_succ]
+      have h1 := buildTree_leaves_le n (fun rest => f (Fin.cons false rest))
+      have h2 := buildTree_leaves_le n (fun rest => f (Fin.cons true rest))
+      omega
+
+/-- Định lý T3 (phần tồn tại): mọi hàm Boole n biến đều có cây quyết định với ≤ 2^n lá. -/
+theorem exists_decision_tree (n : Nat) (f : (Fin n → Bool) → Bool) :
+    ∃ t : BTree n, (∀ x, t.eval x = f x) ∧ t.leaves ≤ 2 ^ n :=
+  ⟨buildTree n f, buildTree_correct n f, buildTree_leaves_le n f⟩
+
+end ExplainTree

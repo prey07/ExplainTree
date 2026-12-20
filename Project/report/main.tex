@@ -1,0 +1,49 @@
+\documentclass[12pt,a4paper]{report}
+\usepackage[utf8]{inputenc}
+\usepackage[vietnamese]{babel}
+\usepackage{amsmath,amssymb,amsthm}
+\input{macros}
+
+\title{ExplainTree --- Hệ hỗ trợ quyết định bằng cây quyết định có giải thích (Đề tài 32)}
+\author{Quang \and Thanh Lan \and Hà Thu \and Quỳnh Anh}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\chapter{Mở đầu}
+% Dàn ý mặc định theo AGENTS.md mục 11 (cập nhật khi có docs/PHU_LUC_A.md).
+Bài toán, bối cảnh và mục tiêu hệ thống ExplainTree.
+
+\chapter{Mô hình toán}
+Tham chiếu \texttt{docs/math/00\_mo\_hinh.md}.
+
+\chapter{Thuật toán và chứng minh}
+Tham chiếu \texttt{docs/math/T1\_ig\_nonneg.md}, \texttt{T2\_threshold.md}, \texttt{T3\_boolean\_trees.md}, \texttt{T4\_counterfactual.md}, \texttt{01\_do\_phuc\_tap.md}.
+
+\chapter{Hình thức hóa Lean 4}
+Tham chiếu \texttt{lean/BooleanTree.lean}. Trạng thái build cục bộ: \texttt{CHƯA CÓ} (máy chưa cài \texttt{lake}/\texttt{lean}).
+
+\chapter{Thiết kế phần mềm}
+Kiến trúc 3 lớp: \texttt{src/explaintree/}, \texttt{api/}, \texttt{web/}.
+
+\chapter{Kiểm thử}
+Kiểm thử đơn vị, đối chứng vét cạn, Hypothesis, kiểm tra kiểu tĩnh \texttt{mypy} và \texttt{ruff}.
+
+\chapter{Thực nghiệm}
+Số liệu lấy trực tiếp từ \texttt{experiments/results/}. So sánh với \texttt{DecisionTreeClassifier} của scikit-learn và thảo luận thiên lệch dữ liệu (N3).
+
+\chapter{Hướng mở rộng}
+Kiểm tra tính công bằng theo nhóm trên bộ dữ liệu Adult (\texttt{sex}, \texttt{race} chỉ dùng để kiểm toán).
+
+\chapter{Kết luận}
+Tổng kết kết quả và hướng phát triển.
+
+\appendix
+\chapter{Phụ lục: Phân công, Khai báo AI, Hướng dẫn chạy lại}
+Tham chiếu \texttt{docs/de\_cuong.md}, \texttt{docs/AI\_LOG.md}, \texttt{README.md}.
+
+\bibliographystyle{plain}
+\bibliography{refs}
+\end{document}

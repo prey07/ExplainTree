@@ -1,0 +1,145 @@
+"""Chọn ngưỡng nhị phân tối ưu cho thuộc tính liên tục (F1, T2)."""
+
+from __future__ import annotations
+
+import math
+from collections import Counter
+from dataclasses import dataclass
+from typing import Literal
+
+
+@dataclass(frozen=True)
+class ThresholdResult:
+    """Kết quả chọn ngưỡng cho một thuộc tính liên tục."""
+
+    threshold: float
+    score: float
+    criterion: Literal["id3", "c45"]
+
+
+def entropy_from_counts(counts: dict[str, int], total: int) -> float:
+    """Tính H(D) = - sum p_c * log2(p_c), quy ước 0 * log2(0) = 0."""
+    if total <= 0:
+        return 0.0
+    entropy = 0.0
+    for count in counts.values():
+        if count > 0:
+            prob = count / total
+            entropy -= prob * math.log2(prob)
+    return entropy
+
+
+def _group_by_distinct_value(
+    values: list[float],
+    labels: list[str],
+) -> list[tuple[float, Counter[str]]]:
+    """Sắp xếp O(n log n) và gom bộ đếm nhãn theo từng giá trị phân biệt."""
+    pairs = sorted(zip(values, labels, strict=True), key=lambda item: item[0])
+    groups: list[tuple[float, Counter[str]]] = []
+    for val, label in pairs:
+        if not groups or groups[-1][0] != val:
+            groups.append((val, Counter({label: 1})))
+        else:
+            groups[-1][1][label] += 1
+    return groups
+
+
+def _has_label_boundary(left_labels: Counter[str], right_labels: Counter[str]) -> bool:
+    """Kiểm tra hai nhóm giá trị liền kề có ít nhất một cặp nhãn khác nhau không."""
+    if len(left_labels) > 1 or len(right_labels) > 1:
+        return True
+    return next(iter(left_labels)) != next(iter(right_labels))
+
+
+def find_candidate_thresholds(values: list[float], labels: list[str]) -> list[float]:
+    """Tìm các ngưỡng ứng viên tại điểm giữa hai giá trị liền kề có nhãn khác nhau (T2)."""
+    if len(values) != len(labels):
+        raise ValueError("Độ dài values và labels phải bằng nhau.")
+    if len(values) < 2:
+        return []
+
+    groups = _group_by_distinct_value(values, labels)
+    candidates: list[float] = []
+    for idx in range(len(groups) - 1):
+        val_left, labels_left = groups[idx]
+        val_right, labels_right = groups[idx + 1]
+        if _has_label_boundary(labels_left, labels_right):
+            candidates.append((val_left + val_right) / 2.0)
+    return candidates
+
+
+def _score_split(
+    parent_entropy: float,
+    left_counts: dict[str, int],
+    left_total: int,
+    right_counts: dict[str, int],
+    right_total: int,
+    criterion: Literal["id3", "c45"],
+) -> float | None:
+    """Tính IG (id3) hoặc GR (c45) cho một phép chia nhị phân."""
+    total = left_total + right_total
+    weighted_h = (left_total / total) * entropy_from_counts(left_counts, left_total) + (
+        right_total / total
+    ) * entropy_from_counts(right_counts, right_total)
+    ig = max(0.0, parent_entropy - weighted_h)
+
+    if criterion == "id3":
+        return ig
+
+    p_left = left_total / total
+    p_right = right_total / total
+    split_info = -(p_left * math.log2(p_left) + p_right * math.log2(p_right))
+    if split_info <= 0.0:
+        return None
+    return ig / split_info
+
+
+def best_numeric_threshold(
+    values: list[float],
+    labels: list[str],
+    criterion: Literal["id3", "c45"] = "id3",
+) -> ThresholdResult | None:
+    """Chọn ngưỡng tối ưu trong O(n log n) bằng quét tuyến tính qua các điểm biên."""
+    if len(values) != len(labels):
+        raise ValueError("Độ dài values và labels phải bằng nhau.")
+    if len(values) < 2:
+        return None
+
+    groups = _group_by_distinct_value(values, labels)
+    if len(groups) < 2:
+        return None
+
+    total = len(values)
+    right_counts: Counter[str] = Counter(labels)
+    parent_entropy = entropy_from_counts(dict(right_counts), total)
+    left_counts: Counter[str] = Counter()
+    left_total = 0
+
+    best_result: ThresholdResult | None = None
+    for idx in range(len(groups) - 1):
+        val_left, grp_counts = groups[idx]
+        val_right, next_counts = groups[idx + 1]
+        for label, cnt in grp_counts.items():
+            left_counts[label] += cnt
+            right_counts[label] -= cnt
+            left_total += cnt
+
+        if not _has_label_boundary(grp_counts, next_counts):
+            continue
+
+        score = _score_split(
+            parent_entropy,
+            dict(left_counts),
+            left_total,
+            dict(right_counts),
+            total - left_total,
+            criterion,
+        )
+        if score is None:
+            continue
+
+        threshold = (val_left + val_right) / 2.0
+        if best_result is None or score > best_result.score:
+            best_result = ThresholdResult(threshold=threshold, score=score, criterion=criterion)
+
+    return best_result
