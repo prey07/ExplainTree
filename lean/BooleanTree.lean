@@ -3,7 +3,7 @@
 
 Không phụ thuộc Mathlib, không dùng `sorry`, không thêm `axiom`.
 Chứng minh bằng quy nạp theo `n`:
-- Cây `BTree n` biểu diễn một hàm từ `Vector Bool n` (dạng `Fin n → Bool`) về `Bool`.
+- Cây `BTree n` biểu diễn một hàm từ `(Fin n → Bool)` về `Bool`.
 - Với mọi `f : (Fin n → Bool) → Bool`, tồn tại cây `t : BTree n` sao cho
   `eval t x = f x` với mọi `x`, và `leaves t ≤ 2^n`.
 -/
@@ -18,8 +18,8 @@ inductive BTree : Nat → Type where
 /-- Đánh giá cây trên một bộ giá trị `x : Fin n → Bool`. -/
 def BTree.eval : {n : Nat} → BTree n → (Fin n → Bool) → Bool
   | _, .leaf b, _ => b
-  | _, .node tFalse tTrue, x =>
-      if x ⟨0, Nat.zero_lt_succ _⟩ then
+  | n + 1, .node tFalse tTrue, x =>
+      if x ⟨0, Nat.zero_lt_succ n⟩ then
         tTrue.eval (fun i => x i.succ)
       else
         tFalse.eval (fun i => x i.succ)
@@ -31,7 +31,7 @@ def BTree.leaves : {n : Nat} → BTree n → Nat
 
 /-- Xây dựng cây chuẩn cho hàm Boole `n` biến bằng tách theo biến đầu tiên. -/
 def buildTree : (n : Nat) → ((Fin n → Bool) → Bool) → BTree n
-  | 0, f => .leaf (f (fun i => nomatch i))
+  | 0, f => .leaf (f Fin.elim0)
   | n + 1, f =>
       let fFalse := fun (rest : Fin n → Bool) => f (Fin.cons false rest)
       let fTrue  := fun (rest : Fin n → Bool) => f (Fin.cons true rest)
@@ -42,28 +42,30 @@ theorem buildTree_correct :
     ∀ (n : Nat) (f : (Fin n → Bool) → Bool) (x : Fin n → Bool),
       (buildTree n f).eval x = f x
   | 0, f, x => by
-      have h : (fun i : Fin 0 => nomatch i) = x := by
+      have h : (Fin.elim0 : Fin 0 → Bool) = x := by
         funext i
-        exact nomatch i
+        exact Fin.elim0 i
       simp [buildTree, BTree.eval, h]
   | n + 1, f, x => by
-      unfold buildTree BTree.eval
+      simp only [buildTree, BTree.eval]
       cases h0 : x ⟨0, Nat.zero_lt_succ n⟩ with
       | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte]
           have ih := buildTree_correct n (fun rest => f (Fin.cons false rest)) (fun i => x i.succ)
           have hcons : Fin.cons false (fun i : Fin n => x i.succ) = x := by
             funext i
             cases i using Fin.cases with
-            | zero => simp [h0]
-            | succ j => simp
+            | zero => simp [Fin.cons, h0]
+            | succ j => simp [Fin.cons]
           simpa [hcons] using ih
       | true =>
+          simp only [↓reduceIte]
           have ih := buildTree_correct n (fun rest => f (Fin.cons true rest)) (fun i => x i.succ)
           have hcons : Fin.cons true (fun i : Fin n => x i.succ) = x := by
             funext i
             cases i using Fin.cases with
-            | zero => simp [h0]
-            | succ j => simp
+            | zero => simp [Fin.cons, h0]
+            | succ j => simp [Fin.cons]
           simpa [hcons] using ih
 
 /-- Cận trên số lá: `leaves (buildTree n f) ≤ 2^n`. -/
