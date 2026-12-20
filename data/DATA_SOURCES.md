@@ -9,12 +9,13 @@ Tất cả 3 bộ dữ liệu được lấy từ **UCI Machine Learning Reposit
 - **URL:** https://archive.ics.uci.edu/dataset/2/adult
 - **Giấy phép:** CC BY 4.0 (ghi nhận nguồn UCI / Barry Becker & Ronny Kohavi, 1996)
 - **Ngày truy cập:** 2026-12-20
-- **Quy mô:** 48.842 dòng, 14 thuộc tính đầu vào + 1 cột nhãn
+- **Quy mô:** Tệp đầy đủ trên UCI có 48.842 dòng; **tệp `data/adult.csv` đã tải về chỉ chứa phần `adult.data` gồm 32.561 dòng**, 14 thuộc tính đầu vào + 1 cột nhãn. Thực nghiệm trong `experiments/run_all.py` lấy ngẫu nhiên **mẫu 2.000 dòng (`seed = 42`)** để chạy nhanh 10-fold CV trên máy cá nhân.
 - **Cột nhãn:** `income` (`>50K` hoặc `<=50K`)
 - **Kiểu dữ liệu & ô trống:** Hỗn hợp (6 cột số nguyên liên tục, 8 cột rời rạc); có giá trị thiếu ở `workclass`, `occupation`, `native-country`.
 - **Cách xử lý dự kiến:**
   - Điền giá trị thiếu bằng giá trị phổ biến nhất (rời rạc) / trung vị (liên tục) tính **trên tập huấn luyện**.
   - Thuộc tính nhạy cảm `sex` và `race`: **không đưa vào cây để dự đoán**, chỉ giữ lại để **kiểm toán công bằng theo nhóm** (hướng mở rộng).
+  - **Lưu ý về kết quả kiểm toán công bằng (`experiments/results/fairness_adult.csv`):** được tính trực tiếp **trên chính tập huấn luyện** (mẫu 2.000 dòng, `seed = 42`), không phải tập kiểm tra độc lập; đồng thời có **nhóm rất nhỏ** trong thuộc tính `race` (ví dụ `Other`: 12 mẫu, `Amer-Indian-Eskimo`: 20 mẫu, `Asian-Pac-Islander`: 63 mẫu), nên chênh lệch tỷ lệ dương tính (`dp_diff`) chịu phương sai lớn và không nên suy rộng.
 
 ## 2. Mushroom
 
