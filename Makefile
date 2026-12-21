@@ -2,7 +2,7 @@
 
 lint:
 	ruff check src api tests
-	mypy src api
+	mypy src api tests
 
 test: lint
 	pytest --cov=src/explaintree --cov-branch --cov-report=term-missing

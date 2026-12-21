@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import csv
+import io
+import os
 import uuid
 from dataclasses import dataclass
+from typing import TypeVar
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -41,13 +45,33 @@ class _StoredTree:
     imputation_info: dict[str, str]
 
 
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # Giới hạn 10 MB mỗi tệp CSV tải lên.
+MAX_STORED_ITEMS = 50
+_T = TypeVar("_T")
+
 _DATASETS: dict[str, _StoredDataset] = {}
 _TREES: dict[str, _StoredTree] = {}
+
+
+def _store_with_limit(store: dict[str, _T], key: str, value: _T) -> None:
+    """Lưu mục mới và xóa mục cũ nhất nếu vượt quá MAX_STORED_ITEMS."""
+    while len(store) >= MAX_STORED_ITEMS:
+        oldest_key = next(iter(store))
+        del store[oldest_key]
+    store[key] = value
+
+
+def _cors_origins() -> list[str]:
+    """Đọc danh sách origin CORS hợp lệ từ biến môi trường."""
+    raw = os.getenv("EXPLAINTREE_CORS_ORIGINS", "http://localhost:5173")
+    origins = [item.strip() for item in raw.split(",") if item.strip()]
+    return origins or ["http://localhost:5173"]
+
 
 app = FastAPI(title="ExplainTree API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -86,15 +110,20 @@ async def upload_dataset(
 ) -> dict[str, object]:
     """Tải tệp CSV, suy luận kiểu cột và đếm ô trống."""
     content = await file.read()
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Tệp CSV vượt quá kích thước tối đa ({MAX_UPLOAD_BYTES} bytes).",
+        )
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise HTTPException(status_code=400, detail="Tệp CSV không đúng mã hóa UTF-8.") from exc
 
-    lines = [ln for ln in text.splitlines() if ln.strip()]
-    if len(lines) < 2:
+    parsed_rows = [row for row in csv.reader(io.StringIO(text)) if any(c.strip() for c in row)]
+    if len(parsed_rows) < 2:
         raise HTTPException(status_code=400, detail="Tệp CSV cần ít nhất 1 dòng tiêu đề và 1 dòng dữ liệu.")
-    header = [c.strip() for c in lines[0].split(",")]
+    header = [c.strip() for c in parsed_rows[0]]
     if not header or any(not c for c in header):
         raise HTTPException(status_code=400, detail="Dòng tiêu đề CSV không hợp lệ hoặc có cột rỗng.")
 
@@ -110,13 +139,17 @@ async def upload_dataset(
     dataset_id = str(uuid.uuid4())[:8]
     col_types: dict[str, str] = {**temp_ds.feature_types, temp_ds.target: "categorical"}
     miss_counts: dict[str, int] = {**temp_ds.missing_counts, temp_ds.target: 0}
-    _DATASETS[dataset_id] = _StoredDataset(
-        raw_text=text,
-        columns=header,
-        column_types=col_types,
-        missing_counts=miss_counts,
-        row_count=len(temp_ds),
-        missing_tokens=tokens,
+    _store_with_limit(
+        _DATASETS,
+        dataset_id,
+        _StoredDataset(
+            raw_text=text,
+            columns=header,
+            column_types=col_types,
+            missing_counts=miss_counts,
+            row_count=len(temp_ds),
+            missing_tokens=tokens,
+        ),
     )
     return {
         "dataset_id": dataset_id,
@@ -159,11 +192,15 @@ def create_tree(req: BuildTreeRequest) -> dict[str, object]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     tree_id = str(uuid.uuid4())[:8]
-    _TREES[tree_id] = _StoredTree(
-        tree=tree,
-        val_dataset=val_clean,
-        test_dataset=test_clean,
-        imputation_info=train_clean.imputation_info,
+    _store_with_limit(
+        _TREES,
+        tree_id,
+        _StoredTree(
+            tree=tree,
+            val_dataset=val_clean,
+            test_dataset=test_clean,
+            imputation_info=train_clean.imputation_info,
+        ),
     )
     return {
         "tree_id": tree_id,

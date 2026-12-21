@@ -3,7 +3,7 @@
 Bài tập lớn môn Toán rời rạc (Đề tài 32), Trường Đại học Việt Nhật – ĐHQGHN.
 ExplainTree là ứng dụng web cho phép tải dữ liệu bảng (CSV), dựng cây quyết định theo ID3/C4.5 (lõi tự cài đặt bằng Python thuần), cắt tỉa cây, giải thích từng dự đoán bằng quy tắc `NẾU … THÌ …` và phân tích phản thực tế tối tiểu.
 
-> **Trạng thái hiện tại:** Đang ở **GĐ1 (Đề cương và khung dự án)**. Chưa cài đặt mã nguồn lõi, API, giao diện, Lean 4 hay báo cáo LaTeX.
+> **Trạng thái hiện tại:** Đã hoàn thiện lõi thuật toán (`src/explaintree/`), dịch vụ FastAPI (`api/`), giao diện React (`web/`), kiểm thử tự động (51+ test, độ phủ nhánh lõi 97%), chứng minh toán học + Lean 4 (`lean/BooleanTree.lean`), và thực nghiệm trên 3 bộ dữ liệu UCI (`experiments/results/`). Đang hoàn thiện báo cáo LaTeX và kiểm chứng CI trên GitHub.
 
 ---
 
@@ -21,7 +21,7 @@ ExplainTree là ứng dụng web cho phép tải dữ liệu bảng (CSV), dựn
 
 ---
 
-## Cách cài đặt và chạy (dự kiến khi hoàn thiện mã nguồn)
+## Cách cài đặt và chạy
 
 ### 1. Chạy cả hệ thống bằng Docker (một lệnh)
 ```bash
@@ -32,8 +32,8 @@ docker compose up --build
 
 ### 2. Dùng `Makefile` (Linux / macOS / Git Bash có `make`)
 ```bash
-make test         # chạy ruff, mypy và pytest kèm độ phủ nhánh >= 85%
-make run          # chạy API và giao diện web cục bộ
+make test         # chạy ruff, mypy src api tests và pytest kèm độ phủ nhánh >= 85%
+make run          # chạy docker compose up --build (API + giao diện web)
 make experiments  # chạy toàn bộ thực nghiệm và xuất bảng/hình vào experiments/results/
 ```
 
