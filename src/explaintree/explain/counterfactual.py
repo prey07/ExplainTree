@@ -1,10 +1,11 @@
-"""Tìm phản thực tế tối tiểu theo số thuộc tính thay đổi (F5, T4)."""
+"""Tìm phản thực tế tối tiểu bằng cách duyệt tập quy tắc trích từ cây (F5, T4)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from explaintree.data.loader import ValueType
+from explaintree.explain.rules import DecisionRule, extract_rules
 from explaintree.tree.builder import predict_one
 from explaintree.tree.node import Node
 
@@ -31,17 +32,24 @@ class CounterfactualResult:
     num_changes: int
 
     def to_vietnamese(self) -> str:
-        """Diễn giải phản thực tế thành câu tiếng Việt dễ hiểu."""
+        """Diễn giải phản thực tế thành câu tiếng Việt dễ hiểu.
+
+        Ví dụ: với 1 thay đổi ``x (2.0 -> 5 < x <= 7)``, trả về câu mô tả đổi nhãn.
+        """
         if not self.changes:
             return "Không cần thay đổi thuộc tính nào."
         parts: list[str] = []
-        for c in self.changes:
-            if c.lower_bound is not None and c.upper_bound is not None:
-                lo = repr(c.lower_bound)
-                hi = repr(c.upper_bound)
-                parts.append(f"{c.feature} ({c.old_value} → {lo} < {c.feature} <= {hi})")
+        for change in self.changes:
+            if change.lower_bound is not None and change.upper_bound is not None:
+                lo_text = repr(change.lower_bound)
+                hi_text = repr(change.upper_bound)
+                parts.append(
+                    f"{change.feature} ({change.old_value} → {lo_text} < {change.feature} <= {hi_text})"
+                )
             else:
-                parts.append(f"{c.feature} ({c.old_value} → {c.operator} {c.new_value})")
+                parts.append(
+                    f"{change.feature} ({change.old_value} → {change.operator} {change.new_value})"
+                )
         return (
             f"Để đổi dự đoán từ '{self.original_label}' sang '{self.target_label}', "
             f"chỉ cần thay đổi {self.num_changes} thuộc tính: " + ", ".join(parts) + "."
@@ -49,7 +57,10 @@ class CounterfactualResult:
 
 
 def _in_interval(val: ValueType, lower: float | None, upper: float | None) -> bool:
-    """Kiểm tra giá trị hiện tại có nằm trong khoảng (lower, upper] không."""
+    """Kiểm tra giá trị số có nằm trong khoảng (lower, upper] không.
+
+    Ví dụ: ``_in_interval(6.0, 5.0, 7.0)`` trả về ``True``; ``_in_interval(5.0, 5.0, 7.0)`` trả về ``False``.
+    """
     if not isinstance(val, (int, float)):
         return False
     num = float(val)
@@ -64,14 +75,17 @@ def _make_numeric_change(
     lower: float | None,
     upper: float | None,
 ) -> FeatureChange:
-    """Tạo FeatureChange mô tả đầy đủ cận dưới/trên cho thuộc tính số."""
+    """Tạo FeatureChange mô tả đầy đủ cận dưới/trên cho thuộc tính số.
+
+    Ví dụ: ``(5.0, 7.0]`` tạo ``FeatureChange(..., new_value='(5.0, 7.0]', operator='in')``.
+    """
     if lower is not None and upper is not None:
-        lo = repr(lower)
-        hi = repr(upper)
+        lo_text = repr(lower)
+        hi_text = repr(upper)
         return FeatureChange(
             feature=feature,
             old_value=old_val,
-            new_value=f"({lo}, {hi}]",
+            new_value=f"({lo_text}, {hi_text}]",
             operator="in",
             lower_bound=lower,
             upper_bound=upper,
@@ -94,100 +108,59 @@ def _make_numeric_change(
     )
 
 
-def _step_numeric(
-    node: Node,
-    branch_key: str,
-    row: dict[str, ValueType],
-    intervals: dict[str, tuple[float | None, float | None]],
-    changed: dict[str, FeatureChange],
-) -> tuple[bool, tuple[float | None, float | None] | None, FeatureChange | None, bool]:
-    """Cập nhật khoảng (lower, upper] cho thuộc tính số và kiểm tra tính khả thi."""
-    assert node.feature is not None and node.threshold is not None
-    feat = node.feature
-    old_iv = intervals.get(feat)
-    lo, hi = old_iv if old_iv is not None else (None, None)
+def _collect_rule_constraints(
+    rule: DecisionRule,
+) -> tuple[list[str], dict[str, str], dict[str, list[float | None]]]:
+    """Gom các điều kiện của quy tắc theo tên thuộc tính giữ nguyên thứ tự xuất hiện.
 
-    if branch_key == "<=":
-        hi = node.threshold if hi is None else min(hi, node.threshold)
-    else:
-        lo = node.threshold if lo is None else max(lo, node.threshold)
+    Ví dụ: ``x > 5 VÀ x <= 7`` cho ``(['x'], {}, {'x': [5.0, 7.0]})``.
+    """
+    cat_targets: dict[str, str] = {}
+    num_bounds: dict[str, list[float | None]] = {}
+    feature_order: list[str] = []
 
-    if lo is not None and hi is not None and lo >= hi:
-        return False, None, None, False
-
-    intervals[feat] = (lo, hi)
-    prev_change = changed.get(feat)
-    had_change = feat in changed
-
-    if _in_interval(row.get(feat), lo, hi):
-        changed.pop(feat, None)
-    else:
-        changed[feat] = _make_numeric_change(feat, row.get(feat), lo, hi)
-    return True, old_iv, prev_change, had_change
-
-
-def _search_leaves(
-    node: Node,
-    row: dict[str, ValueType],
-    target_label: str | None,
-    original_label: str,
-    intervals: dict[str, tuple[float | None, float | None]],
-    changed: dict[str, FeatureChange],
-    best: list[CounterfactualResult],
-) -> None:
-    """Duyệt toàn bộ lá có nhãn mục tiêu để chọn tập thay đổi ít thuộc tính nhất (T4)."""
-    if node.is_leaf():
-        lbl = node.label or ""
-        if lbl == original_label or (target_label is not None and lbl != target_label):
-            return
-        candidate = CounterfactualResult(
-            original_label=original_label,
-            target_label=lbl,
-            changes=list(changed.values()),
-            num_changes=len(changed),
-        )
-        if not best or candidate.num_changes < best[0].num_changes:
-            best.clear()
-            best.append(candidate)
-        return
-
-    if best and len(changed) >= best[0].num_changes:
-        return
-
-    assert node.feature is not None
-    feat = node.feature
-    old_val = row.get(feat)
-
-    for branch_key, child in node.children.items():
-        if node.kind == "numeric":
-            feasible, old_iv, prev_ch, had_ch = _step_numeric(
-                node, branch_key, row, intervals, changed
-            )
-            if not feasible:
-                continue
-            _search_leaves(child, row, target_label, original_label, intervals, changed, best)
-            if old_iv is None:
-                intervals.pop(feat, None)
-            else:
-                intervals[feat] = old_iv
-            if had_ch and prev_ch is not None:
-                changed[feat] = prev_ch
-            else:
-                changed.pop(feat, None)
+    for cond in rule.conditions:
+        if cond.feature not in cat_targets and cond.feature not in num_bounds:
+            feature_order.append(cond.feature)
+        if cond.operator == "=":
+            cat_targets[cond.feature] = cond.value
         else:
-            if str(old_val) == branch_key:
-                _search_leaves(child, row, target_label, original_label, intervals, changed, best)
+            thr = float(cond.value)
+            bounds = num_bounds.setdefault(cond.feature, [None, None])
+            if cond.operator == "<=":
+                bounds[1] = thr if bounds[1] is None else min(bounds[1], thr)
             else:
-                prev_ch = changed.get(feat)
-                had_ch = feat in changed
-                changed[feat] = FeatureChange(
-                    feature=feat, old_value=old_val, new_value=branch_key, operator="="
+                bounds[0] = thr if bounds[0] is None else max(bounds[0], thr)
+    return feature_order, cat_targets, num_bounds
+
+
+def _changes_for_rule(rule: DecisionRule, row: dict[str, ValueType]) -> list[FeatureChange] | None:
+    """Tính danh sách thuộc tính cần đổi để hồ sơ thỏa ``rule``; trả None nếu không khả thi.
+
+    Ví dụ: quy tắc ``x > 5 VÀ x <= 7`` với ``row={'x': 2.0}`` trả về 1 thay đổi ``(5.0, 7.0]``.
+    """
+    feature_order, cat_targets, num_bounds = _collect_rule_constraints(rule)
+    changes: list[FeatureChange] = []
+    for feat in feature_order:
+        old_val = row.get(feat)
+        if feat in cat_targets:
+            target_val = cat_targets[feat]
+            if str(old_val) != target_val:
+                changes.append(
+                    FeatureChange(
+                        feature=feat,
+                        old_value=old_val,
+                        new_value=target_val,
+                        operator="=",
+                    )
                 )
-                _search_leaves(child, row, target_label, original_label, intervals, changed, best)
-                if had_ch and prev_ch is not None:
-                    changed[feat] = prev_ch
-                else:
-                    changed.pop(feat, None)
+        else:
+            lo, hi = num_bounds[feat]
+            if lo is not None and hi is not None and lo >= hi:
+                return None
+            if not _in_interval(old_val, lo, hi):
+                changes.append(_make_numeric_change(feat, old_val, lo, hi))
+    return changes
 
 
 def find_counterfactual(
@@ -195,9 +168,9 @@ def find_counterfactual(
     row: dict[str, ValueType],
     target_label: str | None = None,
 ) -> CounterfactualResult | None:
-    """Tìm phản thực tế thay đổi ít thuộc tính nhất để đổi kết quả dự đoán.
+    """Tìm phản thực tế thay đổi ít thuộc tính nhất bằng cách duyệt tập quy tắc từ cây.
 
-    Trả về ``None`` nếu cây chỉ có một nhãn hoặc không tồn tại lá mang ``target_label``.
+    Ví dụ: với cây ``x <= 5 -> A; x > 5 -> B`` và ``row={'x': 2.0}``, trả về ``num_changes=1``.
     """
     original_label = predict_one(root, row)
     if target_label is not None and target_label == original_label:
@@ -208,6 +181,20 @@ def find_counterfactual(
             num_changes=0,
         )
 
-    best: list[CounterfactualResult] = []
-    _search_leaves(root, row, target_label, original_label, {}, {}, best)
-    return best[0] if best else None
+    best: CounterfactualResult | None = None
+    for rule in extract_rules(root):
+        if rule.label == original_label:
+            continue
+        if target_label is not None and rule.label != target_label:
+            continue
+        changes = _changes_for_rule(rule, row)
+        if changes is None:
+            continue
+        if best is None or len(changes) < best.num_changes:
+            best = CounterfactualResult(
+                original_label=original_label,
+                target_label=rule.label,
+                changes=changes,
+                num_changes=len(changes),
+            )
+    return best
