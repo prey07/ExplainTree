@@ -127,7 +127,7 @@ def best_numeric_threshold(
         if left_total < min_samples_leaf or right_total < min_samples_leaf:
             continue
 
-        if not _has_label_boundary(grp_counts, next_counts):
+        if min_samples_leaf == 1 and not _has_label_boundary(grp_counts, next_counts):
             continue
 
         ig, gr = _split_ig_and_gr(

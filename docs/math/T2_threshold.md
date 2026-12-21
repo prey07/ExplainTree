@@ -36,7 +36,9 @@ Nếu dịch ngưỡng `t` qua một vùng toàn các mẫu cùng nhãn, đườ
 - Một hàm lõm trên đoạn `[0, M]` luôn đạt giá trị nhỏ nhất tại một trong hai đầu mút `m = 0` hoặc `m = M`.
 - Do đó `L(t_k) ≥ min(L(t_{k-1}), L(t_{k+1}))`, suy ra `IG(D, A; t_k) ≤ max(IG(D, A; t_{k-1}), IG(D, A; t_{k+1}))`. Vì vậy `t_k` không cần xét.
 
-*(Lưu ý về C4.5 / GR: Định lý T2 chỉ chứng minh tính chất điểm biên cho **độ lợi thông tin `IG`**. Khi chạy thuật toán C4.5, ngưỡng tối ưu `t*` của thuộc tính liên tục được chọn bằng cách tối đa hóa **`IG`** trên các điểm biên đổi nhãn, sau đó mới tính **tỷ số độ lợi `GR = IG / SplitInfo`** tại chính ngưỡng `t*` đó để so sánh giữa các thuộc tính. Cách làm này vừa khớp chặt chẽ với chứng minh T2 vừa giữ độ phức tạp `O(n log n)`.)*
+*(Lưu ý về ràng buộc `min_samples_leaf > 1`: Định lý T2 chỉ áp dụng khi **không có ràng buộc** kích thước lá tối thiểu (`min_samples_leaf = 1`). Khi có ràng buộc `min_samples_leaf > 1`, hai đầu mút đổi nhãn của một vùng cùng nhãn có thể bị loại vì không đủ số mẫu tối thiểu, khiến ngưỡng tối ưu trên tập hợp lệ nằm ở một điểm giữa bên trong vùng cùng nhãn đó. Do vậy, trong code, chỉ lọc điểm biên khi `min_samples_leaf == 1`; khi `min_samples_leaf > 1` sẽ xét mọi điểm giữa hai giá trị phân biệt liền kề thỏa `min_samples_leaf`, vẫn giữ độ phức tạp `O(n log n)`.)*
+
+*(Lưu ý về C4.5 / GR: Định lý T2 chỉ chứng minh tính chất điểm biên cho **độ lợi thông tin `IG`**. Khi chạy thuật toán C4.5, ngưỡng tối ưu `t*` của thuộc tính liên tục được chọn bằng cách tối đa hóa **`IG`**, sau đó mới tính **tỷ số độ lợi `GR = IG / SplitInfo`** tại chính ngưỡng `t*` đó để so sánh giữa các thuộc tính. Cách làm này vừa khớp chặt chẽ với chứng minh T2 vừa giữ độ phức tạp `O(n log n)`.)*
 
 ---
 

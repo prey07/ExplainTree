@@ -84,3 +84,17 @@ def test_threshold_matches_bruteforce(criterion: str, min_leaf: int) -> None:
         else:
             assert fast is not None
             assert fast.score == pytest.approx(bf[1], abs=1e-9)
+
+
+def test_threshold_min_samples_leaf_gt_one_non_boundary_case() -> None:
+    # Giá trị 1, 2, 3 đều nhãn 'a'; giá trị 4 nhãn 'b'; giá trị 5 nhãn 'a'.
+    # Với min_samples_leaf=2: ngưỡng 1.5 bị loại (< 2 mẫu trái),
+    # ngưỡng 3.5 bị loại (chỉ có 2 mẫu phải nhưng 4='b', 5='a'),
+    # còn ngưỡng 2.5 (nằm giữa hai mẫu cùng nhãn 'a') là hợp lệ và tối ưu.
+    values = [1.0, 2.0, 3.0, 4.0, 5.0]
+    labels = ["a", "a", "a", "b", "a"]
+    bf = _bruteforce_best_threshold(values, labels, "id3", min_samples_leaf=2)
+    fast = best_numeric_threshold(values, labels, criterion="id3", min_samples_leaf=2)
+    assert bf is not None and fast is not None
+    assert fast.score == pytest.approx(bf[1], abs=1e-9)
+    assert fast.threshold == pytest.approx(bf[0])
