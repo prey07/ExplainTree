@@ -5,7 +5,20 @@ from __future__ import annotations
 import math
 from collections import Counter
 
-from explaintree.data.threshold import entropy_from_counts
+
+def entropy_from_counts(counts: dict[str, int], total: int) -> float:
+    """Tính H(D) = - sum p_c * log2(p_c), quy ước 0 * log2(0) = 0.
+
+    Ví dụ: ``entropy_from_counts({'a': 2, 'b': 2}, 4)`` trả về ``1.0``.
+    """
+    if total <= 0:
+        return 0.0
+    entropy_val = 0.0
+    for count in counts.values():
+        if count > 0:
+            prob = count / total
+            entropy_val -= prob * math.log2(prob)
+    return entropy_val
 
 
 def entropy(labels: list[str]) -> float:

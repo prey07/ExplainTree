@@ -17,9 +17,9 @@ from explaintree.data.loader import (
 from explaintree.data.threshold import (
     ThresholdResult,
     best_numeric_threshold,
-    entropy_from_counts,
     find_candidate_thresholds,
 )
+from explaintree.tree.metrics import entropy_from_counts
 
 __all__ = [
     "DEFAULT_MISSING_TOKENS",

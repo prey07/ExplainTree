@@ -7,6 +7,8 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Literal
 
+from explaintree.tree.metrics import entropy_from_counts
+
 
 @dataclass(frozen=True)
 class ThresholdResult:
@@ -23,21 +25,6 @@ class _ValueGroup:
 
     value: float
     counts: Counter[str]
-
-
-def entropy_from_counts(counts: dict[str, int], total: int) -> float:
-    """Tính H(D) = - sum p_c * log2(p_c), quy ước 0 * log2(0) = 0.
-
-    Ví dụ: ``entropy_from_counts({'a': 2, 'b': 2}, 4)`` trả về ``1.0``.
-    """
-    if total <= 0:
-        return 0.0
-    entropy = 0.0
-    for count in counts.values():
-        if count > 0:
-            prob = count / total
-            entropy -= prob * math.log2(prob)
-    return entropy
 
 
 def _first_value(pair: tuple[float, str]) -> float:

@@ -7,7 +7,8 @@ import random
 
 import pytest
 
-from explaintree.data.threshold import best_numeric_threshold, entropy_from_counts
+from explaintree.data.threshold import best_numeric_threshold
+from explaintree.tree.metrics import entropy_from_counts
 
 
 def _bruteforce_best_threshold(

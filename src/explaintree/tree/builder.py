@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from typing import Literal
 
 from explaintree.data.loader import DataFormatError, Dataset, ValueType
-from explaintree.data.threshold import best_numeric_threshold
 from explaintree.tree.metrics import gain_ratio, information_gain
 from explaintree.tree.node import Node, NodeKind
 
@@ -124,6 +123,8 @@ class TreeBuilder:
 
         Ví dụ: cột số ``[1, 2, 10, 12]`` với nhãn ``['no','no','yes','yes']`` trả về ngưỡng ``6.0``.
         """
+        from explaintree.data.threshold import best_numeric_threshold
+
         num_vals: list[float] = []
         for row in dataset.rows:
             val = row[feat]
