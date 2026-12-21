@@ -237,6 +237,8 @@ def get_counterfactual(tree_id: str, req: CounterfactualRequest) -> dict[str, ob
                 "old_value": c.old_value,
                 "operator": c.operator,
                 "new_value": c.new_value,
+                "lower_bound": c.lower_bound,
+                "upper_bound": c.upper_bound,
             }
             for c in cf.changes
         ],

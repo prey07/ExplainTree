@@ -62,4 +62,4 @@ Với `n = 2`, hàm `XOR(x_1, x_2)`:
 ## 6. Liên hệ với code và test
 
 - **Lean 4 (M6):** `lean/BooleanTree.lean` (chứng minh phần tồn tại bằng quy nạp theo `n`, không dùng `sorry`).
-- **Test:** `tests/unit/test_tree.py` có ca kiểm thử hàm XOR 2 biến (`a, b → y`).
+- **Code & Test:** Tham lam theo `IG` mặc định (`allow_zero_gain=False`) sẽ dừng ở 1 lá trên hàm chẵn lẻ vì mọi thuộc tính ở gốc đều có `IG = 0`. Khi bật `allow_zero_gain=True` trong `build_tree`, cây thu được có đúng `2ⁿ` lá (`tests/unit/test_bug_repros.py` với `n = 3, 4`).

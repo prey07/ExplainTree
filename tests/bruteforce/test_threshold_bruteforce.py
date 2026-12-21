@@ -14,6 +14,7 @@ def _bruteforce_best_threshold(
     values: list[float],
     labels: list[str],
     criterion: str,
+    min_samples_leaf: int = 1,
 ) -> tuple[float, float] | None:
     """Thử mọi điểm giữa hai giá trị phân biệt liên tiếp để đối chứng."""
     distinct = sorted(set(values))
@@ -28,6 +29,7 @@ def _bruteforce_best_threshold(
 
     best_t = 0.0
     best_score = -1.0
+    found = False
     for i in range(len(distinct) - 1):
         t = (distinct[i] + distinct[i + 1]) / 2.0
         left_counts: dict[str, int] = {}
@@ -40,6 +42,8 @@ def _bruteforce_best_threshold(
             else:
                 right_counts[lbl] = right_counts.get(lbl, 0) + 1
         right_n = total - left_n
+        if left_n < min_samples_leaf or right_n < min_samples_leaf:
+            continue
         wh = (left_n / total) * entropy_from_counts(left_counts, left_n) + (
             right_n / total
         ) * entropy_from_counts(right_counts, right_n)
@@ -51,22 +55,26 @@ def _bruteforce_best_threshold(
             p_r = right_n / total
             si = -(p_l * math.log2(p_l) + p_r * math.log2(p_r))
             score = ig / si if si > 0 else 0.0
-        if score > best_score:
+        if not found or score > best_score:
+            found = True
             best_score = score
             best_t = t
-    return best_t, best_score
+    return (best_t, best_score) if found else None
 
 
 @pytest.mark.parametrize("criterion", ["id3", "c45"])
-def test_threshold_matches_bruteforce(criterion: str) -> None:
+@pytest.mark.parametrize("min_leaf", [1, 2, 3])
+def test_threshold_matches_bruteforce(criterion: str, min_leaf: int) -> None:
     rng = random.Random(2026)
-    for _ in range(30):
+    for _ in range(25):
         n = rng.randint(4, 18)
         values = [float(rng.randint(0, 10)) for _ in range(n)]
         labels = [rng.choice(["A", "B", "C"]) for _ in range(n)]
 
-        bf = _bruteforce_best_threshold(values, labels, criterion)
-        fast = best_numeric_threshold(values, labels, criterion=criterion)  # type: ignore[arg-type]
+        bf = _bruteforce_best_threshold(values, labels, criterion, min_samples_leaf=min_leaf)
+        fast = best_numeric_threshold(
+            values, labels, criterion=criterion, min_samples_leaf=min_leaf  # type: ignore[arg-type]
+        )
 
         if bf is None:
             assert fast is None

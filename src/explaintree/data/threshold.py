@@ -98,11 +98,14 @@ def best_numeric_threshold(
     values: list[float],
     labels: list[str],
     criterion: Literal["id3", "c45"] = "id3",
+    min_samples_leaf: int = 1,
 ) -> ThresholdResult | None:
     """Chọn ngưỡng tối ưu trong O(n log n) bằng quét tuyến tính qua các điểm biên."""
     if len(values) != len(labels):
         raise ValueError("Độ dài values và labels phải bằng nhau.")
-    if len(values) < 2:
+    if min_samples_leaf < 1:
+        raise ValueError("Tham số min_samples_leaf phải lớn hơn hoặc bằng 1.")
+    if len(values) < 2 * min_samples_leaf:
         return None
 
     groups = _group_by_distinct_value(values, labels)
@@ -124,6 +127,10 @@ def best_numeric_threshold(
             right_counts[label] -= cnt
             left_total += cnt
 
+        right_total = total - left_total
+        if left_total < min_samples_leaf or right_total < min_samples_leaf:
+            continue
+
         if not _has_label_boundary(grp_counts, next_counts):
             continue
 
@@ -132,7 +139,7 @@ def best_numeric_threshold(
             dict(left_counts),
             left_total,
             dict(right_counts),
-            total - left_total,
+            right_total,
             criterion,
         )
         if score is None:

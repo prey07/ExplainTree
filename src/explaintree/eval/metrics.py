@@ -42,7 +42,7 @@ def compute_metrics(y_true: list[str], y_pred: list[str]) -> EvaluationMetrics:
 
     total = len(y_true)
     accuracy = sum(1 for yt, yp in zip(y_true, y_pred, strict=True) if yt == yp) / total
-    classes = sorted(set(y_true))
+    classes = sorted(set(y_true) | set(y_pred))
 
     f1_sum = 0.0
     weighted_sum = 0.0

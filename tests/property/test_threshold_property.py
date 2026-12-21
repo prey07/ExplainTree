@@ -39,11 +39,17 @@ def test_candidates_only_at_label_boundaries(pairs: list[tuple[float, str]]) -> 
         ),
         min_size=2,
         max_size=25,
-    )
+    ),
+    min_leaf=st.integers(min_value=1, max_value=4),
 )
-def test_best_threshold_score_non_negative(pairs: list[tuple[float, str]]) -> None:
+def test_best_threshold_score_non_negative(
+    pairs: list[tuple[float, str]], min_leaf: int
+) -> None:
     values = [p[0] for p in pairs]
     labels = [p[1] for p in pairs]
-    res = best_numeric_threshold(values, labels, criterion="id3")
+    res = best_numeric_threshold(values, labels, criterion="id3", min_samples_leaf=min_leaf)
     if res is not None:
         assert res.score >= 0.0
+        left_n = sum(1 for v in values if v <= res.threshold)
+        assert left_n >= min_leaf
+        assert len(values) - left_n >= min_leaf

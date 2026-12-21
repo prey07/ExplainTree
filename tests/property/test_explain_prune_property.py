@@ -8,7 +8,32 @@ from hypothesis import strategies as st
 from explaintree.data import Dataset
 from explaintree.explain import extract_rules, predict_with_rules
 from explaintree.prune import reduced_error_prune
-from explaintree.tree import build_tree, predict
+from explaintree.tree import Node, build_tree, predict, predict_one
+
+
+@given(
+    thr=st.one_of(
+        st.floats(min_value=1e5, max_value=1e8, allow_nan=False, allow_infinity=False),
+        st.floats(min_value=1e-6, max_value=1e-3, allow_nan=False, allow_infinity=False),
+    ),
+    offset=st.sampled_from([-1.0, 0.0, 1.0]),
+)
+def test_rules_match_tree_extreme_thresholds(thr: float, offset: float) -> None:
+    tree = Node(
+        class_counts={"A": 1, "B": 1},
+        feature="w",
+        kind="numeric",
+        threshold=thr,
+        majority_label="A",
+        children={
+            "<=": Node(class_counts={"A": 1}, label="A"),
+            ">": Node(class_counts={"B": 1}, label="B"),
+        },
+    )
+    rules = extract_rules(tree)
+    step = max(abs(thr) * 1e-6, 1e-9)
+    row: dict[str, float | str | None] = {"w": thr + offset * step}
+    assert predict_with_rules(rules, row) == predict_one(tree, row)
 
 
 @given(

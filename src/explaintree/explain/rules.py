@@ -92,7 +92,7 @@ def _collect_rules(
     assert node.feature is not None
     if node.kind == "numeric":
         assert node.threshold is not None
-        thr_str = f"{node.threshold:g}"
+        thr_str = repr(node.threshold)
         for branch_key in ("<=", ">"):
             if branch_key in node.children:
                 cond = RuleCondition(feature=node.feature, operator=branch_key, value=thr_str)
@@ -123,7 +123,9 @@ def explain_prediction(root: Node, row: dict[str, ValueType]) -> PredictionExpla
                 fallback_used = True
                 break
             op = "<=" if float(val) <= node.threshold else ">"
-            path.append(RuleCondition(feature=feat, operator=op, value=f"{node.threshold:g}"))
+            path.append(
+                RuleCondition(feature=feat, operator=op, value=repr(node.threshold))
+            )
             node = node.children[op]
         else:
             key = str(val)

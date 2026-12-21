@@ -63,13 +63,11 @@ def _score_numeric(
     criterion: Criterion,
     min_samples_leaf: int,
 ) -> tuple[float, float] | None:
-    """Tìm ngưỡng tối ưu cho cột liên tục nếu hai nhánh đều đủ min_samples_leaf."""
-    res = best_numeric_threshold(values, labels, criterion=criterion)
+    """Tìm ngưỡng tối ưu cho cột liên tục với ràng buộc min_samples_leaf ngay lúc quét."""
+    res = best_numeric_threshold(
+        values, labels, criterion=criterion, min_samples_leaf=min_samples_leaf
+    )
     if res is None:
-        return None
-    left_n = sum(1 for v in values if v <= res.threshold)
-    right_n = len(values) - left_n
-    if left_n < min_samples_leaf or right_n < min_samples_leaf:
         return None
     return res.threshold, res.score
 
@@ -79,24 +77,29 @@ def _find_best_split(
     available_features: list[str],
     criterion: Criterion,
     min_samples_leaf: int,
+    allow_zero_gain: bool,
 ) -> _SplitChoice | None:
     """Chọn thuộc tính (và ngưỡng nếu numeric) có điểm IG/GR cao nhất."""
     best: _SplitChoice | None = None
     labels = dataset.labels
+    def _is_valid(score: float | None) -> bool:
+        if score is None:
+            return False
+        return score >= 0.0 if allow_zero_gain else score > 0.0
 
     for feat in available_features:
         kind = dataset.feature_types[feat]
         if kind == "categorical":
             cat_vals = [str(row[feat]) for row in dataset.rows]
             score = _score_categorical(cat_vals, labels, criterion, min_samples_leaf)
-            if score is not None and score > 0.0 and (best is None or score > best.score):
+            if _is_valid(score) and score is not None and (best is None or score > best.score):
                 best = _SplitChoice(feature=feat, kind="categorical", score=score)
         else:
             num_vals = [float(v) for row in dataset.rows if isinstance((v := row[feat]), (int, float))]
             num_res = _score_numeric(num_vals, labels, criterion, min_samples_leaf)
             if num_res is not None:
                 threshold, score = num_res
-                if score > 0.0 and (best is None or score > best.score):
+                if _is_valid(score) and (best is None or score > best.score):
                     best = _SplitChoice(
                         feature=feat, kind="numeric", score=score, threshold=threshold
                     )
@@ -121,6 +124,7 @@ def _build_children(
     criterion: Criterion,
     max_depth: int | None,
     min_samples_leaf: int,
+    allow_zero_gain: bool,
     depth: int,
 ) -> dict[str, Node]:
     """Tạo từ điển nhánh con cho nút rời rạc hoặc nút liên tục."""
@@ -133,7 +137,13 @@ def _build_children(
         for val_key in sorted(groups):
             sub_ds = _subset_by_indices(dataset, groups[val_key])
             children[val_key] = _grow_node(
-                sub_ds, next_features, criterion, max_depth, min_samples_leaf, depth + 1
+                sub_ds,
+                next_features,
+                criterion,
+                max_depth,
+                min_samples_leaf,
+                allow_zero_gain,
+                depth + 1,
             )
         return children
 
@@ -154,6 +164,7 @@ def _build_children(
         criterion,
         max_depth,
         min_samples_leaf,
+        allow_zero_gain,
         depth + 1,
     )
     children[">"] = _grow_node(
@@ -162,6 +173,7 @@ def _build_children(
         criterion,
         max_depth,
         min_samples_leaf,
+        allow_zero_gain,
         depth + 1,
     )
     return children
@@ -173,6 +185,7 @@ def _grow_node(
     criterion: Criterion,
     max_depth: int | None,
     min_samples_leaf: int,
+    allow_zero_gain: bool,
     depth: int,
 ) -> Node:
     """Đệ quy dựng một nút của cây ID3/C4.5 theo các điều kiện dừng."""
@@ -186,12 +199,21 @@ def _grow_node(
     if len(dataset) < 2 * min_samples_leaf or not available_features:
         return _make_leaf(dataset.labels)
 
-    split = _find_best_split(dataset, available_features, criterion, min_samples_leaf)
+    split = _find_best_split(
+        dataset, available_features, criterion, min_samples_leaf, allow_zero_gain
+    )
     if split is None:
         return _make_leaf(dataset.labels)
 
     children = _build_children(
-        dataset, split, available_features, criterion, max_depth, min_samples_leaf, depth
+        dataset,
+        split,
+        available_features,
+        criterion,
+        max_depth,
+        min_samples_leaf,
+        allow_zero_gain,
+        depth,
     )
     return Node(
         class_counts=counts,
@@ -209,6 +231,7 @@ def build_tree(
     criterion: Criterion = "id3",
     max_depth: int | None = None,
     min_samples_leaf: int = 1,
+    allow_zero_gain: bool = False,
 ) -> Node:
     """Dựng cây quyết định từ Dataset đã điền giá trị thiếu."""
     if len(dataset) == 0:
@@ -226,6 +249,7 @@ def build_tree(
         criterion=criterion,
         max_depth=max_depth,
         min_samples_leaf=min_samples_leaf,
+        allow_zero_gain=allow_zero_gain,
         depth=0,
     )
 

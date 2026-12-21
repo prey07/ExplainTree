@@ -40,7 +40,7 @@ export default function TreeView({
 
   const label =
     node.kind === "numeric"
-      ? `${node.feature} (ngưỡng ${Number(node.threshold).toFixed(2)})`
+      ? `${node.feature} (ngưỡng ${Number(node.threshold)})`
       : `${node.feature} (rời rạc)`;
 
   const activeStep =
