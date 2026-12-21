@@ -73,6 +73,8 @@ def test_full_api_workflow_and_errors() -> None:
     pruned = client.post(f"/trees/{tree_id}/prune")
     assert pruned.status_code == 200
     assert pruned.json()["nodes_after"] <= pruned.json()["nodes_before"]
+    assert "val_accuracy_before" in pruned.json()
+    assert "test_accuracy_after" in pruned.json()
 
     # tree_id không tồn tại -> 404
     assert client.post("/trees/nope/prune").status_code == 404

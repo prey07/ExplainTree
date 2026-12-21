@@ -119,7 +119,7 @@ def test_group_fairness_audit() -> None:
     preds = ["yes", "yes", "no", "no", "yes", "no"]
     groups = ["M", "M", "M", "F", "F", "F"]
     report = group_fairness_audit(
-        preds, groups, sensitive_feature="sex", positive_label="yes"
+        preds, groups, sensitive_feature="sex", positive_label="yes", min_group_size=1
     )
     assert report.group_counts == {"F": 3, "M": 3}
     assert report.positive_rates["M"] == pytest.approx(2 / 3)

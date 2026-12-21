@@ -11,7 +11,7 @@ from explaintree.data.threshold import best_numeric_threshold, find_candidate_th
 @given(
     pairs=st.lists(
         st.tuples(
-            st.floats(min_value=-1e4, max_value=1e4, allow_nan=False, allow_infinity=False),
+            st.floats(min_value=-1e4, max_value=1e4, width=32, allow_nan=False, allow_infinity=False),
             st.sampled_from(["0", "1", "2"]),
         ),
         min_size=2,

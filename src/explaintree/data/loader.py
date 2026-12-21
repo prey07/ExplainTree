@@ -29,6 +29,7 @@ class Dataset:
     labels: list[str]
     missing_counts: dict[str, int] = field(default_factory=dict)
     imputation_info: dict[str, str] = field(default_factory=dict)
+    dropped_target_rows: int = 0
 
     def __len__(self) -> int:
         return len(self.rows)
@@ -102,8 +103,14 @@ def load_csv(
     from_text: bool = False,
     missing_tokens: tuple[str, ...] = DEFAULT_MISSING_TOKENS,
     column_types: dict[str, ColumnType] | None = None,
+    drop_missing_target: bool = False,
 ) -> Dataset:
-    """Đọc dữ liệu CSV và trả về Dataset với kiểu cột và thống kê ô trống."""
+    """Đọc dữ liệu CSV và trả về Dataset với kiểu cột và thống kê ô trống.
+
+    Mặc định coi các chuỗi ``"", "?", "NA", "na", "N/A", "null", "None"`` là giá trị thiếu;
+    có thể tùy chỉnh qua ``missing_tokens``. Nếu ``drop_missing_target=True``, các dòng
+    thiếu nhãn mục tiêu sẽ bị loại bỏ và ghi nhận số lượng vào ``dropped_target_rows``.
+    """
     raw_rows = _read_raw_csv(source, from_text=from_text)
     if len(raw_rows) < 2:
         raise DataFormatError("Tệp CSV cần ít nhất 1 dòng tiêu đề và 1 dòng dữ liệu.")
@@ -129,7 +136,15 @@ def load_csv(
         else:
             inferred_types[feat] = _infer_column_type(col_values[feat], missing_set)
 
-    return _build_dataset(columns, features, target_column, inferred_types, data_rows, missing_set)
+    return _build_dataset(
+        columns,
+        features,
+        target_column,
+        inferred_types,
+        data_rows,
+        missing_set,
+        drop_missing_target=drop_missing_target,
+    )
 
 
 def _build_dataset(
@@ -139,6 +154,8 @@ def _build_dataset(
     feature_types: dict[str, ColumnType],
     data_rows: list[list[str]],
     missing_set: set[str],
+    *,
+    drop_missing_target: bool = False,
 ) -> Dataset:
     """Tạo đối tượng Dataset từ các dòng đã kiểm tra hợp lệ."""
     col_index = {col: idx for idx, col in enumerate(columns)}
@@ -146,10 +163,14 @@ def _build_dataset(
     missing_counts = {feat: 0 for feat in features}
     parsed_rows: list[dict[str, ValueType]] = []
     labels: list[str] = []
+    dropped = 0
 
     for row_num, raw_row in enumerate(data_rows, start=2):
         raw_label = raw_row[target_idx].strip()
         if raw_label in missing_set:
+            if drop_missing_target:
+                dropped += 1
+                continue
             raise DataFormatError(f"Dòng {row_num} bị thiếu nhãn ở cột mục tiêu '{target_column}'.")
         labels.append(raw_label)
 
@@ -168,4 +189,5 @@ def _build_dataset(
         rows=parsed_rows,
         labels=labels,
         missing_counts=missing_counts,
+        dropped_target_rows=dropped,
     )

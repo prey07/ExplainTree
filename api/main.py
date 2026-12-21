@@ -5,17 +5,18 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.schemas import BuildTreeRequest, CounterfactualRequest, PredictRequest
 from explaintree.data import (
+    DEFAULT_MISSING_TOKENS,
     DataFormatError,
     Dataset,
     apply_imputer,
     fit_imputer,
     load_csv,
-    train_test_split,
+    train_val_test_split,
 )
 from explaintree.explain import explain_prediction, extract_rules, find_counterfactual
 from explaintree.prune import reduced_error_prune
@@ -29,6 +30,7 @@ class _StoredDataset:
     column_types: dict[str, str]
     missing_counts: dict[str, int]
     row_count: int
+    missing_tokens: tuple[str, ...] = DEFAULT_MISSING_TOKENS
 
 
 @dataclass
@@ -66,10 +68,22 @@ def health() -> dict[str, str]:
 
 
 _UPLOAD_FILE = File(...)
+_MISSING_TOKENS_FORM = Form(default=None)
+
+
+def _parse_missing_tokens(raw: str | None) -> tuple[str, ...]:
+    """Chuyển chuỗi missing_tokens (phân tách bằng dấu phẩy) thành tuple."""
+    if raw is None or not raw.strip():
+        return DEFAULT_MISSING_TOKENS
+    tokens = tuple(tok.strip() for tok in raw.split(","))
+    return ("", *tokens) if "" not in tokens else tokens
 
 
 @app.post("/datasets")
-async def upload_dataset(file: UploadFile = _UPLOAD_FILE) -> dict[str, object]:
+async def upload_dataset(
+    file: UploadFile = _UPLOAD_FILE,
+    missing_tokens: str | None = _MISSING_TOKENS_FORM,
+) -> dict[str, object]:
     """Tải tệp CSV, suy luận kiểu cột và đếm ô trống."""
     content = await file.read()
     try:
@@ -84,9 +98,12 @@ async def upload_dataset(file: UploadFile = _UPLOAD_FILE) -> dict[str, object]:
     if not header or any(not c for c in header):
         raise HTTPException(status_code=400, detail="Dòng tiêu đề CSV không hợp lệ hoặc có cột rỗng.")
 
+    tokens = _parse_missing_tokens(missing_tokens)
     try:
         # Dùng cột cuối tạm thời để tận dụng hàm kiểm tra kiểu cột và ô trống của lõi.
-        temp_ds = load_csv(text, target_column=header[-1], from_text=True)
+        temp_ds = load_csv(
+            text, target_column=header[-1], from_text=True, missing_tokens=tokens
+        )
     except DataFormatError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -99,6 +116,7 @@ async def upload_dataset(file: UploadFile = _UPLOAD_FILE) -> dict[str, object]:
         column_types=col_types,
         missing_counts=miss_counts,
         row_count=len(temp_ds),
+        missing_tokens=tokens,
     )
     return {
         "dataset_id": dataset_id,
@@ -106,21 +124,30 @@ async def upload_dataset(file: UploadFile = _UPLOAD_FILE) -> dict[str, object]:
         "column_types": col_types,
         "missing_counts": miss_counts,
         "row_count": len(temp_ds),
+        "missing_tokens": list(tokens),
     }
 
 
 @app.post("/trees")
 def create_tree(req: BuildTreeRequest) -> dict[str, object]:
-    """Dựng cây ID3 hoặc C4.5 từ dataset đã tải lên."""
+    """Dựng cây ID3 hoặc C4.5 từ dataset đã tải lên (chia 3 tập train/val/test)."""
     stored = _DATASETS.get(req.dataset_id)
     if stored is None:
         raise HTTPException(status_code=404, detail=f"Không tìm thấy dataset_id '{req.dataset_id}'.")
 
     try:
-        full_ds = load_csv(stored.raw_text, target_column=req.target_column, from_text=True)
-        train_raw, test_raw = train_test_split(full_ds, test_ratio=req.test_ratio, seed=req.seed)
+        full_ds = load_csv(
+            stored.raw_text,
+            target_column=req.target_column,
+            from_text=True,
+            missing_tokens=stored.missing_tokens,
+        )
+        train_raw, val_raw, test_raw = train_val_test_split(
+            full_ds, val_ratio=req.val_ratio, test_ratio=req.test_ratio, seed=req.seed
+        )
         plan = fit_imputer(train_raw)
         train_clean = apply_imputer(train_raw, plan)
+        val_clean = apply_imputer(val_raw, plan)
         test_clean = apply_imputer(test_raw, plan)
         tree = build_tree(
             train_clean,
@@ -134,7 +161,7 @@ def create_tree(req: BuildTreeRequest) -> dict[str, object]:
     tree_id = str(uuid.uuid4())[:8]
     _TREES[tree_id] = _StoredTree(
         tree=tree,
-        val_dataset=test_clean,
+        val_dataset=val_clean,
         test_dataset=test_clean,
         imputation_info=train_clean.imputation_info,
     )
@@ -145,6 +172,7 @@ def create_tree(req: BuildTreeRequest) -> dict[str, object]:
         "leaves": tree.count_leaves(),
         "depth": tree.depth(),
         "train_accuracy": _accuracy(tree, train_clean),
+        "val_accuracy": _accuracy(tree, val_clean),
         "test_accuracy": _accuracy(tree, test_clean),
         "imputation_info": train_clean.imputation_info,
         "tree": tree.to_dict(),
@@ -153,12 +181,14 @@ def create_tree(req: BuildTreeRequest) -> dict[str, object]:
 
 @app.post("/trees/{tree_id}/prune")
 def prune_tree(tree_id: str) -> dict[str, object]:
-    """Cắt tỉa giảm lỗi và trả về so sánh trước/sau."""
+    """Cắt tỉa giảm lỗi chỉ trên tập kiểm định và báo cáo độ chính xác cả val lẫn test."""
     stored = _TREES.get(tree_id)
     if stored is None:
         raise HTTPException(status_code=404, detail=f"Không tìm thấy tree_id '{tree_id}'.")
 
+    test_acc_before = _accuracy(stored.tree, stored.test_dataset)
     res = reduced_error_prune(stored.tree, stored.val_dataset)
+    test_acc_after = _accuracy(res.tree, stored.test_dataset)
     stored.tree = res.tree
     return {
         "tree_id": tree_id,
@@ -166,8 +196,10 @@ def prune_tree(tree_id: str) -> dict[str, object]:
         "nodes_after": res.nodes_after,
         "leaves_before": res.leaves_before,
         "leaves_after": res.leaves_after,
-        "accuracy_before": res.val_acc_before,
-        "accuracy_after": res.val_acc_after,
+        "val_accuracy_before": res.val_acc_before,
+        "val_accuracy_after": res.val_acc_after,
+        "test_accuracy_before": test_acc_before,
+        "test_accuracy_after": test_acc_after,
         "pruned_count": res.pruned_count,
         "tree": res.tree.to_dict(),
     }

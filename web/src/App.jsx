@@ -18,6 +18,9 @@ export default function App() {
   const [targetLabel, setTargetLabel] = useState("");
   const [cfResult, setCfResult] = useState(null);
   const [expandSignal, setExpandSignal] = useState({ open: true, seq: 0 });
+  const [missingTokensInput, setMissingTokensInput] = useState("?,NA,na,N/A,null,None");
+  const [valRatio, setValRatio] = useState(0.2);
+  const [testRatio, setTestRatio] = useState(0.2);
 
   async function handleUpload(e) {
     const file = e.target.files?.[0];
@@ -25,6 +28,9 @@ export default function App() {
     setError("");
     const fd = new FormData();
     fd.append("file", file);
+    if (missingTokensInput.trim()) {
+      fd.append("missing_tokens", missingTokensInput.trim());
+    }
     try {
       const res = await fetch(`${API_BASE}/datasets`, { method: "POST", body: fd });
       const data = await res.json();
@@ -60,6 +66,8 @@ export default function App() {
           criterion,
           max_depth: maxDepth === "" ? null : Number(maxDepth),
           min_samples_leaf: Number(minSamplesLeaf),
+          val_ratio: Number(valRatio),
+          test_ratio: Number(testRatio),
         }),
       });
       const data = await res.json();
@@ -162,7 +170,20 @@ export default function App() {
 
       <section className="card">
         <h2>1. Tải dữ liệu CSV</h2>
-        <input type="file" accept=".csv" onChange={handleUpload} />
+        <div className="controls">
+          <label>
+            Chọn tệp CSV
+            <input type="file" accept=".csv" onChange={handleUpload} />
+          </label>
+          <label>
+            Ký hiệu ô trống (cách nhau dấu phẩy)
+            <input
+              value={missingTokensInput}
+              onChange={(e) => setMissingTokensInput(e.target.value)}
+              placeholder="?,NA,N/A,null,None"
+            />
+          </label>
+        </div>
         {dataset && (
           <p className="muted">
             Đã tải <strong>{dataset.row_count}</strong> dòng, <strong>{dataset.columns.length}</strong> cột.
@@ -197,6 +218,14 @@ export default function App() {
               Số mẫu tối thiểu ở lá
               <input type="number" min="1" value={minSamplesLeaf} onChange={(e) => setMinSamplesLeaf(e.target.value)} />
             </label>
+            <label>
+              Tỷ lệ kiểm định (REP)
+              <input type="number" min="0.05" max="0.8" step="0.05" value={valRatio} onChange={(e) => setValRatio(e.target.value)} />
+            </label>
+            <label>
+              Tỷ lệ kiểm tra
+              <input type="number" min="0.05" max="0.8" step="0.05" value={testRatio} onChange={(e) => setTestRatio(e.target.value)} />
+            </label>
           </div>
           <div className="btn-row">
             <button onClick={handleBuildTree} type="button">Dựng cây</button>
@@ -214,7 +243,7 @@ export default function App() {
           <h2>3. Cây quyết định tương tác</h2>
           <div className="tree-toolbar">
             <p className="muted">
-              Số nút: <strong>{treeData.nodes}</strong> | Số lá: <strong>{treeData.leaves}</strong> | Độ sâu: <strong>{treeData.depth}</strong> | Acc huấn luyện: <strong>{(treeData.train_accuracy * 100).toFixed(1)}%</strong> | Acc kiểm tra: <strong>{(treeData.test_accuracy * 100).toFixed(1)}%</strong>
+              Số nút: <strong>{treeData.nodes}</strong> | Số lá: <strong>{treeData.leaves}</strong> | Độ sâu: <strong>{treeData.depth}</strong> | Acc huấn luyện: <strong>{(treeData.train_accuracy * 100).toFixed(1)}%</strong> | Acc kiểm định: <strong>{(treeData.val_accuracy * 100).toFixed(1)}%</strong> | Acc kiểm tra: <strong>{(treeData.test_accuracy * 100).toFixed(1)}%</strong>
             </p>
             <div className="btn-row">
               <button
@@ -235,7 +264,9 @@ export default function App() {
           </div>
           {pruneStats && (
             <div className="alert-info">
-              Sau cắt tỉa: số nút {pruneStats.nodes_before} → <strong>{pruneStats.nodes_after}</strong>, độ chính xác kiểm định {(pruneStats.accuracy_before * 100).toFixed(1)}% → <strong>{(pruneStats.accuracy_after * 100).toFixed(1)}%</strong>.
+              Sau cắt tỉa: số nút {pruneStats.nodes_before} → <strong>{pruneStats.nodes_after}</strong>.
+              Tập kiểm định: {(pruneStats.val_accuracy_before * 100).toFixed(1)}% → <strong>{(pruneStats.val_accuracy_after * 100).toFixed(1)}%</strong> |
+              Tập kiểm tra: {(pruneStats.test_accuracy_before * 100).toFixed(1)}% → <strong>{(pruneStats.test_accuracy_after * 100).toFixed(1)}%</strong>.
             </div>
           )}
           <div className="tree-container">

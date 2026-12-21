@@ -1,8 +1,8 @@
-sensitive_feature,group,count,positive_rate,dp_diff
-sex,Female,657,0.0928,0.1968
-sex,Male,1343,0.2897,0.1968
-race,Amer-Indian-Eskimo,20,0.2000,0.1548
-race,Asian-Pac-Islander,63,0.2381,0.1548
-race,Black,204,0.1225,0.1548
-race,Other,12,0.0833,0.1548
-race,White,1701,0.2381,0.1548
+sensitive_feature,group,count,positive_rate,ci95_low,ci95_high,sufficient_sample,eligible_dp_diff
+sex,Female,128,0.0938,0.0544,0.1567,True,0.2004
+sex,Male,272,0.2941,0.2431,0.3508,True,0.2004
+race,Amer-Indian-Eskimo,5,0.2000,0.0362,0.6245,False,0.0973
+race,Asian-Pac-Islander,16,0.1875,0.0659,0.4301,False,0.0973
+race,Black,47,0.1489,0.0741,0.2769,True,0.0973
+race,Other,3,0.0000,0.0000,0.5615,False,0.0973
+race,White,329,0.2462,0.2028,0.2955,True,0.0973

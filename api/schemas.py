@@ -13,6 +13,7 @@ class BuildTreeRequest(BaseModel):
     criterion: Literal["id3", "c45"] = "id3"
     max_depth: int | None = Field(default=None, ge=0)
     min_samples_leaf: int = Field(default=1, ge=1)
+    val_ratio: float = Field(default=0.2, gt=0.0, lt=1.0)
     test_ratio: float = Field(default=0.2, gt=0.0, lt=1.0)
     seed: int = 42
 

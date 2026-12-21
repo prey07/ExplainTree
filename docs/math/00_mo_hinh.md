@@ -22,7 +22,7 @@ Cây quyết định `T` là một cây có gốc, hữu hạn:
 
 ## 3. Các bài toán con
 
-1. **Dựng cây (F2):** Tại mỗi nút chứa tập con `D`, chọn phép chia tối đa hóa `IG(D, A)` (ID3) hoặc `GR(D, A)` (C4.5), dưới ràng buộc `depth ≤ max_depth` và `|D_v| ≥ min_samples_leaf`.
+1. **Dựng cây (F2):** Tại mỗi nút chứa tập con `D`, chọn phép chia tối đa hóa `IG(D, A)` (ID3) hoặc `GR(D, A)` (C4.5), dưới ràng buộc `depth ≤ max_depth` và `|D_v| ≥ min_samples_leaf`. *(Lưu ý: C4.5 trong ExplainTree là phiên bản đơn giản hóa — dùng `GR = IG / SplitInfo` thuần túy, không lọc `IG ≥ trung bình` của Quinlan, và xử lý giá trị thiếu bằng điền trên tập huấn luyện thay vì chia trọng số phân số).*
 2. **Cắt tỉa (F3):** Tìm cây con `T'` của `T` sao cho số nút `|V(T')| ≤ |V(T)|` và độ chính xác trên tập kiểm định `D_val` không giảm: `acc(T', D_val) ≥ acc(T, D_val)`.
 3. **Giải thích quy tắc (F4):** Xuất ánh xạ từ mọi lá `ℓ` sang quy tắc `NẾU (∧ điều kiện trên đường đi gốc→ℓ) THÌ lớp = label(ℓ)`.
 4. **Phản thực tế tối tiểu (F5):** Cho hồ sơ `x` có `f_T(x) = c_0` và nhãn mục tiêu `c* ≠ c_0`, tìm lá `ℓ` có `label(ℓ) = c*` tối thiểu hóa số thuộc tính phải thay đổi so với `x` để đi tới `ℓ`.

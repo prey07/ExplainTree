@@ -112,6 +112,39 @@ def train_test_split(
     return _subset_dataset(dataset, train_idx), _subset_dataset(dataset, test_idx)
 
 
+def train_val_test_split(
+    dataset: Dataset,
+    val_ratio: float = 0.2,
+    test_ratio: float = 0.2,
+    seed: int = 42,
+) -> tuple[Dataset, Dataset, Dataset]:
+    """Chia ngẫu nhiên Dataset thành 3 tập: (huấn luyện, kiểm định, kiểm tra)."""
+    if val_ratio <= 0.0 or test_ratio <= 0.0 or (val_ratio + test_ratio) >= 1.0:
+        raise DataFormatError(
+            "Tỷ lệ val_ratio và test_ratio phải > 0 và có tổng nhỏ hơn 1."
+        )
+    if len(dataset) < 3:
+        raise DataFormatError("Cần ít nhất 3 mẫu để chia 3 tập huấn luyện/kiểm định/kiểm tra.")
+
+    indices = list(range(len(dataset)))
+    random.Random(seed).shuffle(indices)
+
+    val_size = max(1, round(len(dataset) * val_ratio))
+    test_size = max(1, round(len(dataset) * test_ratio))
+    if val_size + test_size >= len(dataset):
+        test_size = max(1, (len(dataset) - 1) // 2)
+        val_size = max(1, len(dataset) - 1 - test_size)
+
+    test_idx = indices[:test_size]
+    val_idx = indices[test_size : test_size + val_size]
+    train_idx = indices[test_size + val_size :]
+    return (
+        _subset_dataset(dataset, train_idx),
+        _subset_dataset(dataset, val_idx),
+        _subset_dataset(dataset, test_idx),
+    )
+
+
 def _subset_dataset(dataset: Dataset, indices: list[int]) -> Dataset:
     """Trích một tập con các dòng theo danh sách chỉ số."""
     rows = [dict(dataset.rows[i]) for i in indices]
