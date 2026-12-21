@@ -17,6 +17,7 @@ export default function App() {
   const [prediction, setPrediction] = useState(null);
   const [targetLabel, setTargetLabel] = useState("");
   const [cfResult, setCfResult] = useState(null);
+  const [expandSignal, setExpandSignal] = useState({ open: true, seq: 0 });
 
   async function handleUpload(e) {
     const file = e.target.files?.[0];
@@ -211,16 +212,39 @@ export default function App() {
       {treeData && (
         <section className="card">
           <h2>3. Cây quyết định tương tác</h2>
-          <p className="muted">
-            Số nút: <strong>{treeData.nodes}</strong> | Số lá: <strong>{treeData.leaves}</strong> | Độ sâu: <strong>{treeData.depth}</strong> | Acc huấn luyện: <strong>{(treeData.train_accuracy * 100).toFixed(1)}%</strong> | Acc kiểm tra: <strong>{(treeData.test_accuracy * 100).toFixed(1)}%</strong>
-          </p>
+          <div className="tree-toolbar">
+            <p className="muted">
+              Số nút: <strong>{treeData.nodes}</strong> | Số lá: <strong>{treeData.leaves}</strong> | Độ sâu: <strong>{treeData.depth}</strong> | Acc huấn luyện: <strong>{(treeData.train_accuracy * 100).toFixed(1)}%</strong> | Acc kiểm tra: <strong>{(treeData.test_accuracy * 100).toFixed(1)}%</strong>
+            </p>
+            <div className="btn-row">
+              <button
+                className="secondary btn-sm"
+                onClick={() => setExpandSignal((s) => ({ open: true, seq: s.seq + 1 }))}
+                type="button"
+              >
+                Mở hết
+              </button>
+              <button
+                className="secondary btn-sm"
+                onClick={() => setExpandSignal((s) => ({ open: false, seq: s.seq + 1 }))}
+                type="button"
+              >
+                Thu gọn
+              </button>
+            </div>
+          </div>
           {pruneStats && (
             <div className="alert-info">
               Sau cắt tỉa: số nút {pruneStats.nodes_before} → <strong>{pruneStats.nodes_after}</strong>, độ chính xác kiểm định {(pruneStats.accuracy_before * 100).toFixed(1)}% → <strong>{(pruneStats.accuracy_after * 100).toFixed(1)}%</strong>.
             </div>
           )}
           <div className="tree-container">
-            <TreeView node={treeData.tree} />
+            <TreeView
+              node={treeData.tree}
+              highlightPath={prediction ? prediction.path : null}
+              isHighlighted={Boolean(prediction)}
+              expandSignal={expandSignal}
+            />
           </div>
         </section>
       )}

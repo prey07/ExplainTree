@@ -101,9 +101,29 @@ button.secondary {
   font-size: 0.9rem;
 }
 
+.tree-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.tree-toolbar .muted {
+  margin: 0;
+}
+
+button.btn-sm {
+  padding: 5px 10px;
+  font-size: 0.85rem;
+}
+
 .tree-container {
-  overflow-x: auto;
-  padding: 10px;
+  max-height: 440px;
+  overflow: auto;
+  border: 1px solid #cbd5e1;
+  padding: 12px;
   background: #f8fafc;
   border-radius: 8px;
 }
@@ -116,6 +136,7 @@ button.secondary {
 
 .tree-branch {
   margin: 6px 0;
+  white-space: nowrap;
 }
 
 .edge-tag {
@@ -126,6 +147,12 @@ button.secondary {
   padding: 2px 6px;
   border-radius: 4px;
   margin-right: 6px;
+}
+
+.edge-highlighted {
+  background: #f59e0b;
+  color: #ffffff;
+  font-weight: 600;
 }
 
 .node-internal {
@@ -140,6 +167,12 @@ button.secondary {
   color: #166534;
   padding: 4px 10px;
   border-radius: 6px;
+}
+
+.node-highlighted {
+  background: #fef3c7;
+  color: #92400e;
+  outline: 2px solid #f59e0b;
 }
 
 .rules-list {
