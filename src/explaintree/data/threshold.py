@@ -68,30 +68,25 @@ def find_candidate_thresholds(values: list[float], labels: list[str]) -> list[fl
     return candidates
 
 
-def _score_split(
+def _split_ig_and_gr(
     parent_entropy: float,
     left_counts: dict[str, int],
     left_total: int,
     right_counts: dict[str, int],
     right_total: int,
-    criterion: Literal["id3", "c45"],
-) -> float | None:
-    """Tính IG (id3) hoặc GR (c45) cho một phép chia nhị phân."""
+) -> tuple[float, float | None]:
+    """Tính cặp (IG, GR) cho một phép chia nhị phân."""
     total = left_total + right_total
     weighted_h = (left_total / total) * entropy_from_counts(left_counts, left_total) + (
         right_total / total
     ) * entropy_from_counts(right_counts, right_total)
     ig = max(0.0, parent_entropy - weighted_h)
 
-    if criterion == "id3":
-        return ig
-
     p_left = left_total / total
     p_right = right_total / total
     split_info = -(p_left * math.log2(p_left) + p_right * math.log2(p_right))
-    if split_info <= 0.0:
-        return None
-    return ig / split_info
+    gr = (ig / split_info) if split_info > 0.0 else None
+    return ig, gr
 
 
 def best_numeric_threshold(
@@ -100,7 +95,7 @@ def best_numeric_threshold(
     criterion: Literal["id3", "c45"] = "id3",
     min_samples_leaf: int = 1,
 ) -> ThresholdResult | None:
-    """Chọn ngưỡng tối ưu trong O(n log n) bằng quét tuyến tính qua các điểm biên."""
+    """Chọn ngưỡng tối ưu theo IG (T2) trong O(n log n), trả điểm IG hoặc GR tại ngưỡng đó."""
     if len(values) != len(labels):
         raise ValueError("Độ dài values và labels phải bằng nhau.")
     if min_samples_leaf < 1:
@@ -118,6 +113,7 @@ def best_numeric_threshold(
     left_counts: Counter[str] = Counter()
     left_total = 0
 
+    best_ig: float = -1.0
     best_result: ThresholdResult | None = None
     for idx in range(len(groups) - 1):
         val_left, grp_counts = groups[idx]
@@ -134,19 +130,20 @@ def best_numeric_threshold(
         if not _has_label_boundary(grp_counts, next_counts):
             continue
 
-        score = _score_split(
+        ig, gr = _split_ig_and_gr(
             parent_entropy,
             dict(left_counts),
             left_total,
             dict(right_counts),
             right_total,
-            criterion,
         )
+        score = ig if criterion == "id3" else gr
         if score is None:
             continue
 
         threshold = (val_left + val_right) / 2.0
-        if best_result is None or score > best_result.score:
+        if ig > best_ig:
+            best_ig = ig
             best_result = ThresholdResult(threshold=threshold, score=score, criterion=criterion)
 
     return best_result

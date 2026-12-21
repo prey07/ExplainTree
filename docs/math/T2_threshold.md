@@ -32,11 +32,11 @@ Nếu dịch ngưỡng `t` qua một vùng toàn các mẫu cùng nhãn, đườ
 - Giả sử giữa hai giá trị phân biệt liên tiếp `v_k < v_{k+1}`, **mọi mẫu** có `A = v_k` và **mọi mẫu** có `A = v_{k+1}` đều chỉ mang duy nhất một nhãn lớp `c_0`.
 - Xét ba ngưỡng liên tiếp: `t_{k-1} < t_k < t_{k+1}`. Khi chuyển từ `t_{k-1}` sang `t_k` rồi sang `t_{k+1}`, các mẫu được chuyển từ `D_>` sang `D_≤` đều chỉ thuộc lớp `c_0`.
 - Đặt `L(t) = |D_≤(t)| · H(D_≤(t)) + |D_>(t)| · H(D_>(t))`. Vì `IG(D, A; t) = H(D) − L(t) / n`, tối đa hóa `IG` tương đương với **tối thiểu hóa `L(t)`**.
-- Theo tính chất hàm entropy `-p log2(p)` là hàm **lõm chặt** (xem thêm giáo trình, mục 5.2.3), khi thêm dần các phần tử chỉ thuộc một lớp `c_0` vào `D_≤` (và bớt chính các phần tử đó khỏi `D_>`), hàm `L` theo số phần tử chuyển `m` là hàm **lõm** (lõm theo từng thành phần: tổng của hai hàm lõm vẫn là hàm lõm) `[CẦN KIỂM TRA NGUỒN: Fayyad & Irani (1992), Theorem 1]`.
+- Theo tính chất hàm entropy `-p log2(p)` là hàm **lõm chặt** (xem thêm giáo trình, mục 5.2.3), khi thêm dần các phần tử chỉ thuộc một lớp `c_0` vào `D_≤` (và bớt chính các phần tử đó khỏi `D_>`), hàm `L` theo số phần tử chuyển `m` là hàm **lõm** (lõm theo từng thành phần: tổng của hai hàm lõm vẫn là hàm lõm) — xem Fayyad & Irani (1992), *Machine Learning*, Vol. 8, pp. 87–102 (`report/refs.bib`, mục `fayyad1992`).
 - Một hàm lõm trên đoạn `[0, M]` luôn đạt giá trị nhỏ nhất tại một trong hai đầu mút `m = 0` hoặc `m = M`.
 - Do đó `L(t_k) ≥ min(L(t_{k-1}), L(t_{k+1}))`, suy ra `IG(D, A; t_k) ≤ max(IG(D, A; t_{k-1}), IG(D, A; t_{k+1}))`. Vì vậy `t_k` không cần xét.
 
-*(Ghi chú: Với tỷ số độ lợi `GR`, `SplitInfo` cũng thay đổi đơn giản theo kích thước hai tập, nhưng trong thực hành C4.5 chuẩn vẫn xét các điểm biên đổi nhãn để giữ độ phức tạp `O(n log n)`.)*
+*(Lưu ý về C4.5 / GR: Định lý T2 chỉ chứng minh tính chất điểm biên cho **độ lợi thông tin `IG`**. Khi chạy thuật toán C4.5, ngưỡng tối ưu `t*` của thuộc tính liên tục được chọn bằng cách tối đa hóa **`IG`** trên các điểm biên đổi nhãn, sau đó mới tính **tỷ số độ lợi `GR = IG / SplitInfo`** tại chính ngưỡng `t*` đó để so sánh giữa các thuộc tính. Cách làm này vừa khớp chặt chẽ với chứng minh T2 vừa giữ độ phức tạp `O(n log n)`.)*
 
 ---
 

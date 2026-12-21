@@ -1,23 +1,23 @@
-         278903 function calls (278533 primitive calls) in 0.076 seconds
+         284981 function calls (284611 primitive calls) in 0.074 seconds
 
    Ordered by: internal time
    List reduced from 45 to 15 due to restriction <15>
 
    ncalls  tottime  percall  cumtime  percall filename:lineno(function)
-      474    0.007    0.000    0.047    0.000 <repo>/src/explaintree/data/threshold.py:97(best_numeric_threshold)
-       79    0.005    0.000    0.071    0.001 <repo>/src/explaintree/tree/builder.py:75(_find_best_split)
-      474    0.005    0.000    0.022    0.000 <repo>/src/explaintree/data/threshold.py:32(_group_by_distinct_value)
-    10906    0.005    0.000    0.018    0.000 <python>/Lib/collections/__init__.py:605(__init__)
-      386    0.005    0.000    0.009    0.000 <repo>/src/explaintree/tree/metrics.py:19(_partition_labels)
-     7379    0.005    0.000    0.008    0.000 <repo>/src/explaintree/data/threshold.py:47(_has_label_boundary)
-    10906    0.005    0.000    0.013    0.000 <python>/Lib/collections/__init__.py:677(update)
-    31188    0.004    0.000    0.008    0.000 {built-in method builtins.isinstance}
+      474    0.007    0.000    0.046    0.000 <repo>/src/explaintree/data/threshold.py:92(best_numeric_threshold)
+       79    0.005    0.000    0.070    0.001 <repo>/src/explaintree/tree/builder.py:75(_find_best_split)
+      386    0.005    0.000    0.008    0.000 <repo>/src/explaintree/tree/metrics.py:19(_partition_labels)
+    10906    0.005    0.000    0.017    0.000 <python>/Lib/collections/__init__.py:605(__init__)
+      474    0.005    0.000    0.021    0.000 <repo>/src/explaintree/data/threshold.py:32(_group_by_distinct_value)
+     7379    0.004    0.000    0.007    0.000 <repo>/src/explaintree/data/threshold.py:47(_has_label_boundary)
+    10906    0.004    0.000    0.013    0.000 <python>/Lib/collections/__init__.py:677(update)
      7852    0.004    0.000    0.006    0.000 <repo>/src/explaintree/data/threshold.py:20(entropy_from_counts)
+    31188    0.004    0.000    0.007    0.000 {built-in method builtins.isinstance}
       489    0.003    0.000    0.004    0.000 {built-in method builtins.sorted}
-    32129    0.003    0.000    0.003    0.000 {method 'append' of 'list' objects}
+     3039    0.003    0.000    0.008    0.000 <repo>/src/explaintree/data/threshold.py:71(_split_ig_and_gr)
+    32129    0.002    0.000    0.002    0.000 {method 'append' of 'list' objects}
+    20706    0.002    0.000    0.002    0.000 {built-in method math.log2}
     24276    0.002    0.000    0.002    0.000 {method 'setdefault' of 'dict' objects}
     10482    0.002    0.000    0.003    0.000 <frozen abc>:117(__instancecheck__)
-     2629    0.002    0.000    0.002    0.000 {built-in method _collections._count_elements}
-     3039    0.002    0.000    0.007    0.000 <repo>/src/explaintree/data/threshold.py:71(_score_split)
 
 

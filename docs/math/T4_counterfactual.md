@@ -21,11 +21,14 @@ Thuật toán xét qua mọi đường đi từ gốc tới lá mang nhãn mục
 ## 3. Chứng minh từng bước
 
 1. **Mọi nghiệm hợp lệ đều ứng với ít nhất một lá:** Một hồ sơ `x'` được phân vào nhãn `c*` bởi cây `T` phải đi đến một lá `ℓ` có `label(ℓ) = c*`. Vì vậy chi phí tối tiểu trên toàn không gian thuộc tính chính là chi phí nhỏ nhất trong tập hữu hạn các lá `L* = {ℓ ∈ T : label(ℓ) = c*}`.
-2. **Bất biến của tập thuộc tính đã đổi `changed`:**
-   - Khi đi qua một nút `u` kiểm tra thuộc tính `A_u`:
-     - Nếu `x[A_u]` thỏa điều kiện nhánh đang xét thì không cần đổi `A_u`.
-     - Nếu `x[A_u]` không thỏa thì `A_u` bắt buộc phải nằm trong `changed`.
-   - Vì `changed` là từ điển theo tên thuộc tính, mỗi thuộc tính chỉ bị đếm **tối đa 1 lần** dù xuất hiện ở nhiều nút số liên tiếp trên cùng một đường đi.
+2. **Bất biến của tập khoảng khả thi `intervals` và tập thuộc tính đã đổi `changed`:**
+   - Khi đi dọc đường đi gốc → `u`, thuật toán duy trì ánh xạ `intervals[A] = (lo, hi]` cho mọi thuộc tính số đã gặp (ban đầu `(-∞, +∞)`):
+     - Rẽ nhánh `A ≤ t` cập nhật `hi ← min(hi, t)`; rẽ nhánh `A > t` cập nhật `lo ← max(lo, t)`.
+     - **Bất biến khoảng khả thi:** Nếu `lo ≥ hi`, khoảng `(lo, hi]` rỗng (không tồn tại số thực nào thỏa cả hai điều kiện) → cắt bỏ ngay nhánh con đó vì không khả thi.
+   - Tại nút `u` kiểm tra thuộc tính `A_u`:
+     - Với thuộc tính số: kiểm tra giá trị gốc `x[A_u]` có nằm trong khoảng tích lũy `(lo, hi]` hay không. Nếu nằm trong khoảng thì không cần đổi `A_u`; nếu không nằm trong khoảng thì `A_u` bắt buộc nằm trong `changed` kèm mô tả đầy đủ khoảng `(lo, hi]`.
+     - Với thuộc tính rời rạc: nếu `x[A_u] ≠ v` thì `A_u` bắt buộc nằm trong `changed`.
+   - Vì `changed` lưu theo tên thuộc tính, mỗi thuộc tính chỉ bị đếm **tối đa 1 lần** dù xuất hiện ở nhiều nút số liên tiếp trên cùng đường đi, và nghiệm trả về luôn bảo đảm có ít nhất một hồ sơ thực thỏa mãn khoảng `(lo, hi]` để đi đúng tới lá mục tiêu.
 3. **Tính đúng của điều kiện nhánh cận:**
    - Khi đi xuống sâu hơn trong cây con, tập `changed` chỉ có thể **giữ nguyên hoặc thêm phần tử** (đơn điệu không giảm: `|changed(con)| ≥ |changed(cha)|`).
    - Do đó, nếu `|changed(u)| ≥ |changed(best)|` thì mọi lá nằm dưới `u` đều có chi phí `≥ |changed(best)|`, không thể cải thiện kỷ lục hiện tại. Cắt bỏ cây con `u` là **an toàn tuyệt đối** (không mất nghiệm tối tiểu).
@@ -58,4 +61,4 @@ Với hồ sơ `x = (A = 0, B = 0)` (`c_0 = Khong`):
 
 - **Code:** `src/explaintree/explain/counterfactual.py` (`find_counterfactual`).
 - **Test đối chứng vét cạn:** `tests/bruteforce/test_counterfactual_bruteforce.py` — thử mọi tổ hợp giá trị thuộc tính trên dữ liệu nhỏ và so sánh số thuộc tính thay đổi nhỏ nhất.
-- **Test thuộc tính (Hypothesis):** `tests/property/test_explain_property.py` — kiểm tra tập quy tắc dự đoán giống hệt cây gốc và phản thực tế có `num_changes >= 1` khi `target_label != original_label`.
+- **Test thuộc tính (Hypothesis):** `tests/property/test_explain_prune_property.py` — kiểm tra tập quy tắc dự đoán giống hệt cây gốc (kể cả ngưỡng cực lớn/nhỏ) và cắt tỉa không làm tăng số nút; kết hợp `tests/bruteforce/test_counterfactual_bruteforce.py` kiểm chứng sinh hồ sơ mẫu thỏa khoảng `(lo, hi]` cho kết quả đúng nhãn mục tiêu và số thuộc tính đổi bằng tối tiểu vét cạn.

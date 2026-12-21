@@ -48,7 +48,7 @@ Giả sử phản chứng có một cây quyết định `T` biểu diễn `Pari
 
 Với `n = 2`, hàm `XOR(x_1, x_2)`:
 - `(0, 0) → 0`, `(0, 1) → 1`, `(1, 0) → 1`, `(1, 1) → 0`.
-- Mọi cây quyết định đúng đều có đúng `2^2 = 4` lá.
+- Mọi cây quyết định đúng đều phải có **ít nhất `2^2 = 4` lá**.
 
 ---
 
@@ -61,5 +61,5 @@ Với `n = 2`, hàm `XOR(x_1, x_2)`:
 
 ## 6. Liên hệ với code và test
 
-- **Lean 4 (M6):** `lean/BooleanTree.lean` (chứng minh phần tồn tại bằng quy nạp theo `n`, không dùng `sorry`).
+- **Lean 4 (M6):** `lean/BooleanTree.lean` mới hình thức hóa và chứng minh **phần tồn tại** (`exists_decision_tree`, kèm cận trên `leaves ≤ 2^n`, không dùng `sorry`); phần cận dưới `2ⁿ` lá cho hàm chẵn lẻ hiện mới chứng minh trên giấy ở mục 3, chưa hình thức hóa trong Lean 4.
 - **Code & Test:** Tham lam theo `IG` mặc định (`allow_zero_gain=False`) sẽ dừng ở 1 lá trên hàm chẵn lẻ vì mọi thuộc tính ở gốc đều có `IG = 0`. Khi bật `allow_zero_gain=True` trong `build_tree`, cây thu được có đúng `2ⁿ` lá (`tests/unit/test_bug_repros.py` với `n = 3, 4`).

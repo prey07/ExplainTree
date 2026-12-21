@@ -28,6 +28,7 @@ def _bruteforce_best_threshold(
     parent_h = entropy_from_counts(parent_counts, total)
 
     best_t = 0.0
+    best_ig = -1.0
     best_score = -1.0
     found = False
     for i in range(len(distinct) - 1):
@@ -55,8 +56,10 @@ def _bruteforce_best_threshold(
             p_r = right_n / total
             si = -(p_l * math.log2(p_l) + p_r * math.log2(p_r))
             score = ig / si if si > 0 else 0.0
-        if not found or score > best_score:
+        # Theo T2: chọn ngưỡng tối ưu theo IG, sau đó báo điểm IG (id3) hoặc GR (c45).
+        if not found or ig > best_ig:
             found = True
+            best_ig = ig
             best_score = score
             best_t = t
     return (best_t, best_score) if found else None
