@@ -1,4 +1,0 @@
-dataset,n_rows,cv10_acc,cv10_f1_macro,cv10_f1_weighted,sklearn_acc,bench_median_s,bench_q1_s,bench_q3_s
-credit_approval,690,0.7986,0.7906,0.7989,0.7609,0.0181,0.0177,0.0183
-mushroom,8124,1.0000,1.0000,1.0000,1.0000,0.0346,0.0338,0.0348
-adult,2000,0.7915,0.7100,0.7897,0.8175,0.0475,0.0462,0.0484

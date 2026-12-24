@@ -1,0 +1,246 @@
+:root {
+  color-scheme: light;
+  --ink: #12343b;
+  --mute: #5b7a80;
+  --teal: #0d9488;
+  --bg: #f2f7f7;
+  --card: #ffffff;
+  --line: #e0ecec;
+  --no: #be123c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: 15px/1.6 "Be Vietnam Pro", "Segoe UI", Arial, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.layout {
+  display: flex;
+  min-height: 100vh;
+}
+
+nav {
+  width: 240px;
+  flex: none;
+  background: linear-gradient(180deg, #0b4f55, #062f36);
+  padding: 22px 14px;
+}
+
+nav h1 {
+  color: #ffffff;
+  font-size: 21px;
+  margin: 0 8px 22px;
+}
+
+nav button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  color: #c5e4e1;
+  margin: 4px 0;
+  box-shadow: none;
+}
+
+nav button:hover {
+  background: #ffffff18;
+  filter: none;
+}
+
+nav button.on {
+  background: var(--teal);
+  color: #ffffff;
+}
+
+main {
+  flex: 1;
+  padding: 28px;
+  min-width: 0;
+}
+
+h2 {
+  margin: 0 0 18px;
+  font-size: 26px;
+}
+
+h3 {
+  margin: 0 0 12px;
+  font-size: 17px;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 18px;
+  margin-bottom: 20px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+header span {
+  color: var(--mute);
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 18px;
+  overflow: auto;
+  box-shadow: 0 6px 20px #0b4f550d;
+}
+
+.row {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-bottom: 18px;
+}
+
+.row .card {
+  margin: 0;
+}
+
+.stat {
+  flex: 1;
+  min-width: 160px;
+  color: var(--mute);
+  border-top: 4px solid var(--teal);
+}
+
+.stat b {
+  display: block;
+  font-size: 24px;
+  color: var(--ink);
+}
+
+button {
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 18px;
+  background: var(--teal);
+  color: #ffffff;
+  cursor: pointer;
+  transition: 0.15s;
+}
+
+button:hover {
+  filter: brightness(1.08);
+}
+
+button.secondary {
+  background: #475569;
+}
+
+button:focus-visible {
+  outline: 3px solid #5eead4;
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  color: var(--ink);
+  background: #ffffff;
+  padding: 8px 10px;
+  border: 1px solid #c5dada;
+  border-radius: 10px;
+  max-width: 100%;
+}
+
+label {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 12px 10px 0;
+  font-weight: 500;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+td,
+th {
+  border-bottom: 1px solid var(--line);
+  padding: 9px 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+th {
+  background: #eaf6f5;
+  font-weight: 600;
+}
+
+tr:hover td {
+  background: #f7fbfb;
+}
+
+.bar {
+  height: 12px;
+  background: linear-gradient(90deg, var(--teal), #5eead4);
+  border-radius: 8px;
+  margin: 2px 0 12px;
+}
+
+.alert-error {
+  color: var(--no);
+  border-left: 4px solid var(--no);
+}
+
+.tree-scroll {
+  overflow: auto;
+  max-height: 62vh;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f8fbfb;
+  padding: 10px;
+}
+
+svg text {
+  font-size: 12px;
+  font-weight: 500;
+  fill: var(--ink);
+}
+
+.busy-toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  background: var(--ink);
+  color: #ffffff;
+  padding: 12px 18px;
+  border-radius: 10px;
+  z-index: 50;
+}
+
+@media (max-width: 700px) {
+  .layout {
+    display: block;
+  }
+  nav {
+    width: 100%;
+  }
+  nav button {
+    display: inline-block;
+    width: auto;
+  }
+  main {
+    padding: 14px;
+  }
+}
