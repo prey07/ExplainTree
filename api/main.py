@@ -12,7 +12,13 @@ from typing import TypeVar
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.schemas import BuildTreeRequest, CounterfactualRequest, PredictRequest
+from api.schemas import (
+    BuildTreeRequest,
+    CounterfactualRequest,
+    CrossValidateRequest,
+    FairnessRequest,
+    PredictRequest,
+)
 from explaintree.data import (
     DEFAULT_MISSING_TOKENS,
     DataFormatError,
@@ -22,6 +28,7 @@ from explaintree.data import (
     load_csv,
     train_val_test_split,
 )
+from explaintree.eval import group_fairness_audit, k_fold_cross_validate
 from explaintree.explain import explain_prediction, extract_rules, find_counterfactual
 from explaintree.prune import reduced_error_prune
 from explaintree.tree import Node, build_tree, predict
@@ -43,6 +50,7 @@ class _StoredTree:
     val_dataset: Dataset
     test_dataset: Dataset
     imputation_info: dict[str, str]
+    test_raw_rows: list[dict[str, float | str | None]]
 
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # Giới hạn 10 MB mỗi tệp CSV tải lên.
@@ -151,6 +159,20 @@ async def upload_dataset(
             missing_tokens=tokens,
         ),
     )
+    distinct_values: dict[str, list[str]] = {}
+    for col in temp_ds.features:
+        if temp_ds.feature_types[col] == "categorical":
+            vals = sorted({str(r[col]) for r in temp_ds.rows if r[col] is not None})
+            distinct_values[col] = vals[:50]
+    distinct_values[temp_ds.target] = sorted(set(temp_ds.labels))
+
+    preview_rows: list[dict[str, str]] = []
+    for row_idx in range(min(8, len(temp_ds))):
+        raw_r = temp_ds.rows[row_idx]
+        preview_row = {col: ("" if raw_r[col] is None else str(raw_r[col])) for col in temp_ds.features}
+        preview_row[temp_ds.target] = temp_ds.labels[row_idx]
+        preview_rows.append(preview_row)
+
     return {
         "dataset_id": dataset_id,
         "columns": header,
@@ -158,6 +180,8 @@ async def upload_dataset(
         "missing_counts": miss_counts,
         "row_count": len(temp_ds),
         "missing_tokens": list(tokens),
+        "preview_rows": preview_rows,
+        "distinct_values": distinct_values,
     }
 
 
@@ -200,6 +224,7 @@ def create_tree(req: BuildTreeRequest) -> dict[str, object]:
             val_dataset=val_clean,
             test_dataset=test_clean,
             imputation_info=train_clean.imputation_info,
+            test_raw_rows=test_raw.rows,
         ),
     )
     return {
@@ -212,6 +237,7 @@ def create_tree(req: BuildTreeRequest) -> dict[str, object]:
         "val_accuracy": _accuracy(tree, val_clean),
         "test_accuracy": _accuracy(tree, test_clean),
         "imputation_info": train_clean.imputation_info,
+        "labels": sorted(set(full_ds.labels)),
         "tree": tree.to_dict(),
     }
 
@@ -313,3 +339,79 @@ def get_counterfactual(tree_id: str, req: CounterfactualRequest) -> dict[str, ob
         ],
         "message": cf.to_vietnamese(),
     }
+
+
+@app.post("/datasets/{dataset_id}/cross-validate")
+def cross_validate_dataset(dataset_id: str, req: CrossValidateRequest) -> dict[str, object]:
+    """Chạy kiểm chứng chéo k lần (mặc định 10 lần) bằng hàm của lõi eval/."""
+    stored = _DATASETS.get(dataset_id)
+    if stored is None:
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy dataset_id '{dataset_id}'.")
+
+    try:
+        full_ds = load_csv(
+            stored.raw_text,
+            target_column=req.target_column,
+            from_text=True,
+            missing_tokens=stored.missing_tokens,
+        )
+        cv = k_fold_cross_validate(
+            full_ds,
+            k=req.k,
+            criterion=req.criterion,
+            max_depth=req.max_depth,
+            min_samples_leaf=req.min_samples_leaf,
+            seed=req.seed,
+        )
+    except DataFormatError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return {
+        "dataset_id": dataset_id,
+        "k": cv.k,
+        "criterion": cv.criterion,
+        "mean_accuracy": cv.mean_accuracy,
+        "mean_f1_macro": cv.mean_f1_macro,
+        "mean_f1_weighted": cv.mean_f1_weighted,
+        "accuracies": cv.accuracies,
+        "f1_macros": cv.f1_macros,
+        "f1_weighteds": cv.f1_weighteds,
+    }
+
+
+@app.post("/trees/{tree_id}/fairness")
+def check_fairness(tree_id: str, req: FairnessRequest) -> dict[str, object]:
+    """Kiểm tra công bằng theo nhóm trên tập kiểm tra bằng hàm của lõi eval/."""
+    stored = _TREES.get(tree_id)
+    if stored is None:
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy tree_id '{tree_id}'.")
+
+    if req.sensitive_feature not in stored.test_dataset.features:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Không tìm thấy cột nhạy cảm '{req.sensitive_feature}' trong tập dữ liệu.",
+        )
+
+    preds = predict(stored.tree, stored.test_dataset.rows)
+    sens_vals = [
+        str(row.get(req.sensitive_feature) or "(thiếu)") for row in stored.test_raw_rows
+    ]
+    report = group_fairness_audit(
+        preds,
+        sens_vals,
+        sensitive_feature=req.sensitive_feature,
+        positive_label=req.positive_label,
+        min_group_size=req.min_group_size,
+    )
+    return {
+        "tree_id": tree_id,
+        "sensitive_feature": report.sensitive_feature,
+        "positive_label": report.positive_label,
+        "min_group_size": report.min_group_size,
+        "group_counts": report.group_counts,
+        "positive_rates": report.positive_rates,
+        "wilson_ci": {g: list(ci) for g, ci in report.wilson_ci.items()},
+        "sufficient_sample": report.sufficient_sample,
+        "demographic_parity_diff": report.demographic_parity_diff,
+    }
+
