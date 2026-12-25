@@ -16,6 +16,8 @@ const MENU = [
   "Công bằng",
 ];
 
+const CRITERION_NAMES = { id3: "ID3", c45: "C4.5" };
+
 const pct = (x) => `${(Number(x || 0) * 100).toFixed(1)}%`;
 
 function formatApiError(status, rawDetail) {
@@ -162,8 +164,33 @@ export default function App() {
     await uploadBlob(blob, "du_lieu_vay_mau.csv (mẫu giả lập)");
   }
 
+  // Báo lỗi thay vì lặng lẽ thay bằng số mặc định, để người dùng biết cây được dựng với tham số nào.
+  function findConfigError() {
+    if (maxDepth !== "" && !(Number(maxDepth) >= 0)) {
+      return "Độ sâu tối đa phải lớn hơn hoặc bằng 0 (để trống nếu không giới hạn).";
+    }
+    if (!(Number(minSamplesLeaf) >= 1)) {
+      return "Số mẫu tối thiểu ở lá phải lớn hơn hoặc bằng 1.";
+    }
+    return "";
+  }
+
+  function findRatioError() {
+    const val = Number(valRatio);
+    const test = Number(testRatio);
+    if (!(val > 0) || !(test > 0) || val + test >= 1) {
+      return "Tỷ lệ kiểm định và tỷ lệ kiểm tra phải lớn hơn 0 và có tổng nhỏ hơn 1.";
+    }
+    return "";
+  }
+
   async function handleTrain() {
     if (!dataset) return;
+    const problem = findConfigError() || findRatioError();
+    if (problem) {
+      setError(problem);
+      return;
+    }
     const data = await apiFetch("/trees", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -172,9 +199,9 @@ export default function App() {
         target_column: target,
         criterion,
         max_depth: maxDepth === "" ? null : Number(maxDepth),
-        min_samples_leaf: Number(minSamplesLeaf) || 1,
-        val_ratio: Number(valRatio) || 0.2,
-        test_ratio: Number(testRatio) || 0.2,
+        min_samples_leaf: Number(minSamplesLeaf),
+        val_ratio: Number(valRatio),
+        test_ratio: Number(testRatio),
         excluded_features: excluded,
         column_types: changedTypes(),
       }),
@@ -191,7 +218,7 @@ export default function App() {
     setGoalLabel(lbls[0] || "");
     setPosLabel(lbls[0] || "");
     setHistory((prev) => [
-      [criterion.toUpperCase(), maxDepth || "Không giới hạn", minSamplesLeaf, pct(data.test_accuracy)],
+      [CRITERION_NAMES[criterion], maxDepth || "Không giới hạn", minSamplesLeaf, pct(data.test_accuracy)],
       ...prev.slice(0, 7),
     ]);
 
@@ -266,6 +293,11 @@ export default function App() {
 
   async function handleCrossValidate() {
     if (!dataset) return;
+    const problem = findConfigError();
+    if (problem) {
+      setError(problem);
+      return;
+    }
     const data = await apiFetch(`/datasets/${dataset.dataset_id}/cross-validate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -273,7 +305,7 @@ export default function App() {
         target_column: target,
         criterion,
         max_depth: maxDepth === "" ? null : Number(maxDepth),
-        min_samples_leaf: Number(minSamplesLeaf) || 1,
+        min_samples_leaf: Number(minSamplesLeaf),
         k: 10,
         excluded_features: excluded,
         column_types: changedTypes(),
@@ -297,6 +329,8 @@ export default function App() {
   }
 
   const version = usePruned ? "pruned" : "full";
+  // Đã có cây thì hiện thuật toán của chính cây đó, không phải ô đang chọn cho lần huấn luyện sau.
+  const shownCriterion = CRITERION_NAMES[treeData?.criterion || criterion];
   const activeDepth = usePruned && pruneStats ? pruneStats.depth_after : treeData?.depth;
   const activeTree = usePruned && pruneStats ? pruneStats.tree : treeData?.tree;
   const activeNodes = usePruned && pruneStats ? pruneStats.nodes_after : treeData?.nodes;
@@ -389,7 +423,7 @@ export default function App() {
         <header>
           <b>Hệ hỗ trợ quyết định có giải thích (API FastAPI)</b>
           <span>
-            {datasetName || "Chưa có dữ liệu"} · {criterion.toUpperCase()} ·{" "}
+            {datasetName || "Chưa có dữ liệu"} · {shownCriterion} ·{" "}
             {treeData ? "Đã huấn luyện" : "Chưa huấn luyện"}
           </span>
         </header>
@@ -402,13 +436,15 @@ export default function App() {
           </div>
         )}
 
+        {/* Khóa mọi nút và ô nhập khi đang chờ máy chủ, để không gửi trùng yêu cầu. */}
+        <fieldset className="page-body" disabled={busy}>
         {page === 0 && (
           <div>
             <div className="row">
               <div className="card stat">Số mẫu<b>{dataset ? dataset.row_count : "–"}</b></div>
               <div className="card stat">Thuộc tính<b>{dataset ? featureCols.length : "–"}</b></div>
               <div className="card stat">Số lớp<b>{treeData ? (treeData.labels || []).length : "–"}</b></div>
-              <div className="card stat">Thuật toán<b>{criterion.toUpperCase()}</b></div>
+              <div className="card stat">Thuật toán<b>{shownCriterion}</b></div>
               <div className="card stat">Acc (test)<b>{treeData ? pct(activeTestAcc) : "–"}</b></div>
               <div className="card stat">
                 Nút / lá / sâu<b>{treeData ? `${activeNodes} / ${activeLeaves} / ${activeDepth}` : "–"}</b>
@@ -569,7 +605,7 @@ export default function App() {
                 </div>
                 {treeData && (
                   <p>
-                    Kết quả: Acc huấn luyện <b>{pct(treeData.train_accuracy)}</b> · Acc kiểm định{" "}
+                    Kết quả cây {shownCriterion}: Acc huấn luyện <b>{pct(treeData.train_accuracy)}</b> · Acc kiểm định{" "}
                     <b>{pct(treeData.val_accuracy)}</b> · Acc kiểm tra <b>{pct(treeData.test_accuracy)}</b>.
                   </p>
                 )}
@@ -802,6 +838,7 @@ export default function App() {
             )}
           </div>
         ))}
+        </fieldset>
       </main>
 
       {busy && <div className="busy-toast" role="status">Đang xử lý, vui lòng đợi…</div>}
