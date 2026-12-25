@@ -6,7 +6,7 @@ import itertools
 
 import pytest
 
-from explaintree.data import Dataset, best_numeric_threshold
+from explaintree.data import DataFormatError, Dataset, best_numeric_threshold
 from explaintree.eval import compute_metrics
 from explaintree.explain import extract_rules, find_counterfactual, predict_with_rules
 from explaintree.tree import Node, build_tree, predict_one
@@ -104,3 +104,16 @@ def test_1_5_compute_metrics_f1_macro_uses_union_of_labels() -> None:
     # Lớp a: tp=1, fp=0, fn=1 -> F1 = 2/3. Lớp b: tp=0, fp=1, fn=0 -> F1 = 0.
     # F1-macro = (2/3 + 0) / 2 = 1/3.
     assert metrics.f1_macro == pytest.approx(1.0 / 3.0)
+
+
+def test_build_tree_rejects_text_in_numeric_column() -> None:
+    # Dataset dựng tay có thể sai kiểu; phải báo lỗi rõ thay vì lệch số dòng với nhãn.
+    ds = Dataset(
+        features=["x"],
+        target="y",
+        feature_types={"x": "numeric"},
+        rows=[{"x": 1.0}, {"x": "abc"}],
+        labels=["a", "b"],
+    )
+    with pytest.raises(DataFormatError, match="Cột số 'x'"):
+        build_tree(ds)

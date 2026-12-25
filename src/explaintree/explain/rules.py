@@ -15,9 +15,13 @@ class RuleCondition:
     feature: str
     operator: str
     value: str
+    # Chỉ dùng với operator "not in": các giá trị nút đã gặp khi huấn luyện.
+    excluded: tuple[str, ...] = ()
 
     def to_vietnamese(self) -> str:
         """Biểu diễn điều kiện thành chuỗi tiếng Việt dễ đọc."""
+        if self.operator == "not in":
+            return f"{self.feature} không thuộc {self.value}"
         return f"{self.feature} {self.operator} {self.value}"
 
 
@@ -28,6 +32,8 @@ class DecisionRule:
     conditions: tuple[RuleCondition, ...]
     label: str
     class_counts: dict[str, int]
+    # True: hồ sơ mang giá trị nút chưa gặp, nhãn là nhãn đa số của nút đó.
+    is_default: bool = False
 
     def to_vietnamese(self) -> str:
         """Xuất quy tắc thành câu tiếng Việt 'NẾU ... THÌ ...'."""
@@ -42,6 +48,9 @@ class DecisionRule:
             val = row.get(cond.feature)
             if cond.operator == "=":
                 if str(val) != cond.value:
+                    return False
+            elif cond.operator == "not in":
+                if str(val) in cond.excluded:
                     return False
             elif cond.operator in ("<=", ">"):
                 if not isinstance(val, (int, float)):
@@ -66,8 +75,23 @@ class PredictionExplanation:
     fallback_used: bool = False
 
 
+def _unseen_condition(node: Node) -> RuleCondition:
+    """Điều kiện "giá trị khác mọi nhánh" của một nút rời rạc.
+
+    Ví dụ: nút hỏi ``mau`` có nhánh ``do``, ``xanh`` cho ``mau không thuộc {do, xanh}``.
+    """
+    assert node.feature is not None
+    seen = tuple(sorted(node.children))
+    text = "{" + ", ".join(seen) + "}"
+    return RuleCondition(feature=node.feature, operator="not in", value=text, excluded=seen)
+
+
 def extract_rules(root: Node) -> list[DecisionRule]:
-    """Xuất toàn bộ cây quyết định thành danh sách quy tắc tương đương mọi lá."""
+    """Xuất cây thành tập quy tắc: mỗi lá một quy tắc, mỗi nút rời rạc thêm một quy tắc mặc định.
+
+    Quy tắc mặc định mô tả đúng việc ``predict_one`` trả nhãn đa số khi gặp giá trị lạ.
+    Nhờ vậy mỗi hồ sơ đủ giá trị thỏa đúng một quy tắc.
+    """
     rules: list[DecisionRule] = []
     _collect_rules(root, [], rules)
     return rules
@@ -105,6 +129,14 @@ def _collect_rules(
             prefix.append(cond)
             _collect_rules(node.children[val_key], prefix, rules)
             prefix.pop()
+        rules.append(
+            DecisionRule(
+                conditions=(*prefix, _unseen_condition(node)),
+                label=node.majority_label or "",
+                class_counts=dict(node.class_counts),
+                is_default=True,
+            )
+        )
 
 
 def explain_prediction(root: Node, row: dict[str, ValueType]) -> PredictionExplanation:
@@ -130,6 +162,7 @@ def explain_prediction(root: Node, row: dict[str, ValueType]) -> PredictionExpla
         else:
             key = str(val)
             if key not in node.children:
+                path.append(_unseen_condition(node))
                 fallback_used = True
                 break
             path.append(RuleCondition(feature=feat, operator="=", value=key))

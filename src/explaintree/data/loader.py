@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
@@ -69,19 +69,96 @@ def _read_raw_csv(source: str | Path, from_text: bool) -> list[list[str]]:
 
     if not text.strip():
         raise DataFormatError("Tệp CSV rỗng, không có dữ liệu.")
-    return [row for row in csv.reader(io.StringIO(text)) if any(cell.strip() for cell in row)]
+    try:
+        rows = [row for row in csv.reader(io.StringIO(text)) if any(c.strip() for c in row)]
+    except csv.Error as exc:
+        raise DataFormatError(
+            "Không đọc được tệp CSV: có ô quá dài hoặc dấu ngoặc kép chưa đóng."
+        ) from exc
+    if len(rows[0]) == 1 and any(sep in rows[0][0] for sep in (";", "\t")):
+        raise DataFormatError(
+            "Tệp CSV phải ngăn cách các cột bằng dấu phẩy, không dùng dấu chấm phẩy hoặc tab."
+        )
+    return rows
 
 
-def _validate_header(header: list[str], target_column: str) -> list[str]:
-    """Chuẩn hóa tên cột, kiểm tra trùng lặp và sự tồn tại của cột mục tiêu."""
+def _validate_header(header: list[str]) -> list[str]:
+    """Chuẩn hóa tên cột, kiểm tra tên rỗng và trùng lặp."""
     columns = [col.strip() for col in header]
     if any(not col for col in columns):
         raise DataFormatError("Dòng tiêu đề CSV chứa tên cột rỗng.")
     if len(set(columns)) != len(columns):
         raise DataFormatError("Dòng tiêu đề CSV có tên cột bị trùng lặp.")
-    if target_column not in columns:
-        raise DataFormatError(f"Không tìm thấy cột mục tiêu '{target_column}' trong CSV.")
     return columns
+
+
+def _read_table(source: str | Path, from_text: bool) -> tuple[list[str], list[list[str]]]:
+    """Đọc CSV thành (tên cột, các dòng dữ liệu), kiểm tra mọi dòng đủ số cột."""
+    raw_rows = _read_raw_csv(source, from_text=from_text)
+    if len(raw_rows) < 2:
+        raise DataFormatError("Tệp CSV cần ít nhất 1 dòng tiêu đề và 1 dòng dữ liệu.")
+    columns = _validate_header(raw_rows[0])
+    for idx, row in enumerate(raw_rows[1:], start=2):
+        if len(row) != len(columns):
+            raise DataFormatError(
+                f"Dòng {idx} có {len(row)} cột, không khớp tiêu đề ({len(columns)} cột)."
+            )
+    return columns, raw_rows[1:]
+
+
+@dataclass(frozen=True)
+class ColumnSummary:
+    """Thông tin một cột trước khi chọn cột mục tiêu."""
+
+    name: str
+    column_type: ColumnType
+    missing_count: int
+    distinct_values: list[str]
+
+
+def summarize_columns(
+    text: str, missing_tokens: tuple[str, ...] = DEFAULT_MISSING_TOKENS
+) -> tuple[list[ColumnSummary], list[list[str]]]:
+    """Mô tả mọi cột như nhau, vì lúc tải tệp chưa biết cột nào là mục tiêu.
+
+    Ví dụ: cột ``["1", "?", "3"]`` có kiểu ``numeric`` và 1 ô thiếu.
+    """
+    columns, data_rows = _read_table(text, from_text=True)
+    missing_set = set(missing_tokens)
+    summaries: list[ColumnSummary] = []
+    for idx, name in enumerate(columns):
+        cells = [row[idx].strip() for row in data_rows]
+        present = [cell for cell in cells if cell not in missing_set]
+        column_type = _infer_column_type(cells, missing_set)
+        distinct = sorted(set(present))
+        if column_type == "numeric":
+            distinct.sort(key=float)
+        summaries.append(
+            ColumnSummary(
+                name=name,
+                column_type=column_type,
+                missing_count=len(cells) - len(present),
+                distinct_values=distinct,
+            )
+        )
+    return summaries, data_rows
+
+
+def drop_features(dataset: Dataset, names: list[str]) -> Dataset:
+    """Bỏ các cột khỏi huấn luyện, ví dụ cột nhạy cảm chỉ dùng để kiểm toán công bằng."""
+    unknown = [name for name in names if name not in dataset.features]
+    if unknown:
+        raise DataFormatError(f"Không tìm thấy cột cần loại: {', '.join(unknown)}.")
+    kept = [feat for feat in dataset.features if feat not in names]
+    if not kept:
+        raise DataFormatError("Phải giữ lại ít nhất một thuộc tính để huấn luyện.")
+    return replace(
+        dataset,
+        features=kept,
+        feature_types={feat: dataset.feature_types[feat] for feat in kept},
+        rows=[{feat: row[feat] for feat in kept} for row in dataset.rows],
+        missing_counts={feat: dataset.missing_counts.get(feat, 0) for feat in kept},
+    )
 
 
 def _parse_cell(raw: str, col_type: ColumnType, missing_tokens: set[str]) -> ValueType:
@@ -111,17 +188,13 @@ def load_csv(
     có thể tùy chỉnh qua ``missing_tokens``. Nếu ``drop_missing_target=True``, các dòng
     thiếu nhãn mục tiêu sẽ bị loại bỏ và ghi nhận số lượng vào ``dropped_target_rows``.
     """
-    raw_rows = _read_raw_csv(source, from_text=from_text)
-    if len(raw_rows) < 2:
-        raise DataFormatError("Tệp CSV cần ít nhất 1 dòng tiêu đề và 1 dòng dữ liệu.")
+    columns, data_rows = _read_table(source, from_text=from_text)
+    if target_column not in columns:
+        raise DataFormatError(f"Không tìm thấy cột mục tiêu '{target_column}' trong CSV.")
 
-    columns = _validate_header(raw_rows[0], target_column)
-    data_rows = raw_rows[1:]
-    for idx, row in enumerate(data_rows, start=2):
-        if len(row) != len(columns):
-            raise DataFormatError(
-                f"Dòng {idx} có {len(row)} cột, không khớp tiêu đề ({len(columns)} cột)."
-            )
+    unknown = [name for name in column_types or {} if name not in columns]
+    if unknown:
+        raise DataFormatError(f"Không tìm thấy cột cần đổi kiểu: {', '.join(unknown)}.")
 
     missing_set = set(missing_tokens)
     features = [col for col in columns if col != target_column]

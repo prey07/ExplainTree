@@ -1,0 +1,4 @@
+CPU: Intel(R) Core(TM) Ultra 7 265H
+Số luồng CPU: 16
+Hệ điều hành: Windows 11
+Python: 3.15.3

@@ -1,0 +1,41 @@
+===== TRƯỚC TỐI ƯU (adult_full, id3) =====
+         14507379 function calls (14499498 primitive calls) in 3.510 seconds
+
+   Ordered by: internal time
+   List reduced from 50 to 10 due to restriction <10>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+     9438    0.453    0.000    1.152    0.000 threshold.py:38(_group_by_distinct_value)
+  5789262    0.371    0.000    0.371    0.000 {method 'append' of 'list' objects}
+     9438    0.351    0.000    2.340    0.000 builder.py:121(_score_numeric)
+     7224    0.266    0.000    0.972    0.000 builder.py:103(_score_categorical)
+     4181    0.231    0.000    0.391    0.000 metrics.py:32(_partition_labels)
+    43411    0.186    0.000    0.186    0.000 {built-in method _collections._count_elements}
+     9438    0.181    0.000    1.826    0.000 threshold.py:111(best_numeric_threshold)
+     9438    0.160    0.000    0.221    0.000 {method 'sort' of 'list' objects}
+  1621696    0.142    0.000    0.217    0.000 {built-in method builtins.isinstance}
+   291012    0.135    0.000    0.577    0.000 __init__.py:605(__init__)
+
+
+
+
+===== SAU TỐI ƯU (adult_full, id3) =====
+         4542592 function calls (4536271 primitive calls) in 1.772 seconds
+
+   Ordered by: internal time
+   List reduced from 48 to 10 due to restriction <10>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+    39351    0.358    0.000    0.358    0.000 {built-in method _collections._count_elements}
+     9438    0.175    0.000    1.163    0.000 threshold.py:108(best_numeric_threshold)
+     9438    0.157    0.000    0.425    0.000 threshold.py:38(_group_by_distinct_value)
+   231731    0.145    0.000    0.245    0.000 threshold.py:54(_has_label_boundary)
+   190524    0.093    0.000    0.144    0.000 metrics.py:9(entropy_from_counts)
+        1    0.073    0.073    0.086    0.086 builder.py:65(_read_columns)
+     7224    0.067    0.000    0.362    0.000 builder.py:123(_score_categorical)
+    81116    0.066    0.000    0.209    0.000 threshold.py:84(_split_ig_and_gr)
+     9438    0.064    0.000    1.229    0.000 builder.py:142(_score_numeric)
+   523111    0.047    0.000    0.047    0.000 {built-in method math.log2}
+
+
+
