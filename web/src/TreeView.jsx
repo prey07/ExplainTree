@@ -36,6 +36,7 @@ function layoutTree(root, highlightPath) {
           y2: y + 74,
           label: edgeText,
           highlighted: childHighlighted,
+          depth,
         });
       });
     } else {
@@ -43,7 +44,7 @@ function layoutTree(root, highlightPath) {
       leafX += 1;
     }
 
-    nodes.push({ node, x, y, onPath });
+    nodes.push({ node, x, y, onPath, depth });
     return x;
   }
 
@@ -110,6 +111,9 @@ export default function TreeView({ node, highlightPath = null }) {
           {layout.edges.map((e, idx) => (
             <g key={idx}>
               <line
+                className="tree-edge"
+                style={{ "--depth": e.depth }}
+                pathLength="1"
                 x1={e.x1}
                 y1={e.y1}
                 x2={e.x2}
@@ -117,22 +121,32 @@ export default function TreeView({ node, highlightPath = null }) {
                 stroke={e.highlighted ? "#f59e0b" : "#9bbbbb"}
                 strokeWidth={e.highlighted ? 3 : 1.6}
               />
-              <text x={(e.x1 + e.x2) / 2} y={(e.y1 + e.y2) / 2} textAnchor="middle">
+              {e.highlighted && (
+                <line className="tree-flow" x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} />
+              )}
+              <text
+                className="tree-label"
+                style={{ "--depth": e.depth }}
+                x={(e.x1 + e.x2) / 2}
+                y={(e.y1 + e.y2) / 2}
+                textAnchor="middle"
+              >
                 {e.label}
               </text>
             </g>
           ))}
 
           {layout.nodes.map((item, idx) => {
-            const { node: n, x, y, onPath } = item;
+            const { node: n, x, y, onPath, depth } = item;
             const fill = onPath ? "#fef3c7" : n.is_leaf ? "#d5f0dd" : "#dbeafe";
             const stroke = onPath ? "#f59e0b" : n.is_leaf ? "#16a34a" : "#3b82f6";
             const text = n.is_leaf ? String(n.label) : `${n.feature}?`;
             return (
               <g
                 key={idx}
+                className={selected === n ? "tree-node selected" : "tree-node"}
                 onClick={() => setSelected(n)}
-                style={{ cursor: "pointer" }}
+                style={{ cursor: "pointer", "--depth": depth }}
               >
                 <rect
                   x={x - 62}

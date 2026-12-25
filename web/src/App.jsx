@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import HeroTree from "./HeroTree.jsx";
 import TreeView from "./TreeView.jsx";
 import { makeSampleCsv } from "./sampleData.js";
 
@@ -428,7 +429,7 @@ export default function App() {
           </span>
         </header>
 
-        <h2>{MENU[page]}</h2>
+        <h2 key={page}>{MENU[page]}</h2>
 
         {error && (
           <div className="card alert-error" role="alert">
@@ -436,8 +437,9 @@ export default function App() {
           </div>
         )}
 
-        {/* Khóa mọi nút và ô nhập khi đang chờ máy chủ, để không gửi trùng yêu cầu. */}
-        <fieldset className="page-body" disabled={busy}>
+        {/* Khóa mọi nút và ô nhập khi đang chờ máy chủ, để không gửi trùng yêu cầu.
+            Đổi key theo trang để hoạt họa chuyển trang chạy lại. */}
+        <fieldset key={`page-${page}`} className="page-body" disabled={busy}>
         {page === 0 && (
           <div>
             <div className="row">
@@ -451,10 +453,13 @@ export default function App() {
               </div>
             </div>
             {!dataset && (
-              <div className="card">
-                <h3>Bắt đầu nhanh</h3>
-                <p>Chưa có tệp CSV nào được tải lên máy chủ.</p>
-                <button onClick={handleLoadSample} type="button">Nạp dữ liệu vay mẫu</button>
+              <div className="card hero">
+                <HeroTree />
+                <div>
+                  <h3>Bắt đầu nhanh</h3>
+                  <p>Chưa có tệp CSV nào được tải lên máy chủ.</p>
+                  <button onClick={handleLoadSample} type="button">Nạp dữ liệu vay mẫu</button>
+                </div>
               </div>
             )}
             <div className="card">
@@ -626,7 +631,7 @@ export default function App() {
             <h3>Cắt tỉa giảm lỗi (REP trên tập kiểm định riêng)</h3>
             <button onClick={handlePrune} type="button">Chạy cắt tỉa giảm lỗi</button>
             {pruneStats && (
-              <div style={{ marginTop: 16 }}>
+              <div className="result" style={{ marginTop: 16 }}>
                 <table>
                   <thead>
                     <tr><th>Cây</th><th>Số nút</th><th>Số lá</th><th>Acc kiểm định</th><th>Acc kiểm tra</th></tr>
@@ -668,7 +673,7 @@ export default function App() {
               {renderRecordInputs()}
               <button onClick={handlePredict} type="button">Dự đoán & Giải thích</button>
               {prediction && (
-                <div style={{ marginTop: 14 }}>
+                <div className="result" style={{ marginTop: 14 }}>
                   <h3>{target} = {prediction.label}</h3>
                   <ol>
                     {prediction.path.map((c, i) => (
@@ -719,7 +724,7 @@ export default function App() {
               <button onClick={handleCounterfactual} type="button">Tìm thay đổi ít nhất</button>
             </div>
             {cfResult && (
-              <div style={{ marginTop: 14 }}>
+              <div className="result" style={{ marginTop: 14 }}>
                 <p><b>{cfResult.message}</b></p>
                 {renderNotices(cfResult)}
                 {cfResult.changes?.length > 0 && (
@@ -747,7 +752,7 @@ export default function App() {
               <h3>Kiểm chứng chéo 10 lần (gọi backend Python)</h3>
               <button onClick={handleCrossValidate} type="button">Chạy đánh giá 10-fold CV</button>
               {cvResult && (
-                <div style={{ marginTop: 14 }}>
+                <div className="result" style={{ marginTop: 14 }}>
                   <table>
                     <thead><tr><th>Accuracy</th><th>F1-macro</th><th>F1-weighted</th></tr></thead>
                     <tbody>
@@ -799,7 +804,7 @@ export default function App() {
                   <button onClick={handleFairness} type="button">Kiểm tra công bằng</button>
                 </div>
                 {fairResult && (
-                  <div style={{ marginTop: 14 }}>
+                  <div className="result" style={{ marginTop: 14 }}>
                     {fairResult.used_in_training && (
                       <p className="note" role="note">
                         Cây hiện có dùng cột {fairResult.sensitive_feature} để huấn luyện. Muốn chỉ
@@ -841,7 +846,12 @@ export default function App() {
         </fieldset>
       </main>
 
-      {busy && <div className="busy-toast" role="status">Đang xử lý, vui lòng đợi…</div>}
+      {busy && (
+        <div className="busy-toast" role="status">
+          <span className="spinner" aria-hidden="true" />
+          Đang xử lý, vui lòng đợi…
+        </div>
+      )}
     </div>
   );
 }
