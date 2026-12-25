@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 function layoutTree(root, highlightPath) {
   const nodes = [];
@@ -50,7 +50,8 @@ function layoutTree(root, highlightPath) {
   place(root, 0, Boolean(highlightPath));
   const width = Math.max(leafX * 145 + 30, 320);
   const height = maxDepth * 92 + 76;
-  return { nodes, edges, width, height };
+  const rootX = nodes[nodes.length - 1].x; // Gốc được thêm sau cùng, khi đã biết vị trí các con.
+  return { nodes, edges, width, height, rootX };
 }
 
 export default function TreeView({ node, highlightPath = null }) {
@@ -61,6 +62,15 @@ export default function TreeView({ node, highlightPath = null }) {
     () => (node ? layoutTree(node, highlightPath) : null),
     [node, highlightPath]
   );
+
+  // Cây rộng hơn khung thì gốc nằm ngoài tầm nhìn, nên cuộn tới gốc mỗi khi mở một cây.
+  const scrollRef = useRef(null);
+  useEffect(() => {
+    const box = scrollRef.current;
+    if (!box || !layout) return;
+    box.scrollLeft = (layout.rootX * zoom) / 100 - box.clientWidth / 2;
+    box.scrollTop = 0;
+  }, [node]);
 
   if (!layout) return null;
 
@@ -92,7 +102,7 @@ export default function TreeView({ node, highlightPath = null }) {
         </span>
       </div>
 
-      <div className="tree-scroll">
+      <div className="tree-scroll" ref={scrollRef}>
         <svg
           width={(layout.width * zoom) / 100}
           viewBox={`0 0 ${layout.width} ${layout.height}`}
