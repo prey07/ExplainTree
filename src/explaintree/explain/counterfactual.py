@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from explaintree.data.loader import ValueType
-from explaintree.explain.rules import DecisionRule, extract_rules
+from explaintree.explain.rules import DecisionRule, RuleCondition, extract_rules
 from explaintree.tree.builder import predict_one
 from explaintree.tree.node import Node
 
@@ -108,22 +108,44 @@ def _make_numeric_change(
     )
 
 
+def _known_values(root: Node) -> dict[str, list[str]]:
+    """Gom các giá trị rời rạc xuất hiện trên cây, dùng khi không được cho sẵn miền giá trị."""
+    values: dict[str, set[str]] = {}
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if node.kind == "categorical" and node.feature is not None:
+            values.setdefault(node.feature, set()).update(node.children)
+        stack.extend(node.children.values())
+    return {feat: sorted(vals) for feat, vals in values.items()}
+
+
+def _allowed_values(cond: RuleCondition, domains: dict[str, list[str]]) -> list[str]:
+    """Các giá trị rời rạc thỏa điều kiện.
+
+    Ví dụ: ``mau không thuộc {do}`` với miền ``[do, xanh]`` cho ``[xanh]``.
+    """
+    if cond.operator == "=":
+        return [cond.value]
+    return [val for val in domains.get(cond.feature, []) if val not in cond.excluded]
+
+
 def _collect_rule_constraints(
     rule: DecisionRule,
-) -> tuple[list[str], dict[str, str], dict[str, list[float | None]]]:
+) -> tuple[list[str], dict[str, RuleCondition], dict[str, list[float | None]]]:
     """Gom các điều kiện của quy tắc theo tên thuộc tính giữ nguyên thứ tự xuất hiện.
 
     Ví dụ: ``x > 5 VÀ x <= 7`` cho ``(['x'], {}, {'x': [5.0, 7.0]})``.
     """
-    cat_targets: dict[str, str] = {}
+    cat_targets: dict[str, RuleCondition] = {}
     num_bounds: dict[str, list[float | None]] = {}
     feature_order: list[str] = []
 
     for cond in rule.conditions:
         if cond.feature not in cat_targets and cond.feature not in num_bounds:
             feature_order.append(cond.feature)
-        if cond.operator == "=":
-            cat_targets[cond.feature] = cond.value
+        if cond.operator in ("=", "not in"):
+            cat_targets[cond.feature] = cond
         else:
             thr = float(cond.value)
             bounds = num_bounds.setdefault(cond.feature, [None, None])
@@ -134,7 +156,11 @@ def _collect_rule_constraints(
     return feature_order, cat_targets, num_bounds
 
 
-def _changes_for_rule(rule: DecisionRule, row: dict[str, ValueType]) -> list[FeatureChange] | None:
+def _changes_for_rule(
+    rule: DecisionRule,
+    row: dict[str, ValueType],
+    domains: dict[str, list[str]],
+) -> list[FeatureChange] | None:
     """Tính danh sách thuộc tính cần đổi để hồ sơ thỏa ``rule``; trả None nếu không khả thi.
 
     Ví dụ: quy tắc ``x > 5 VÀ x <= 7`` với ``row={'x': 2.0}`` trả về 1 thay đổi ``(5.0, 7.0]``.
@@ -144,16 +170,15 @@ def _changes_for_rule(rule: DecisionRule, row: dict[str, ValueType]) -> list[Fea
     for feat in feature_order:
         old_val = row.get(feat)
         if feat in cat_targets:
-            target_val = cat_targets[feat]
-            if str(old_val) != target_val:
-                changes.append(
-                    FeatureChange(
-                        feature=feat,
-                        old_value=old_val,
-                        new_value=target_val,
-                        operator="=",
-                    )
-                )
+            cond = cat_targets[feat]
+            if DecisionRule((cond,), "", {}).matches(row):
+                continue
+            allowed = _allowed_values(cond, domains)
+            if not allowed:
+                return None
+            changes.append(
+                FeatureChange(feature=feat, old_value=old_val, new_value=allowed[0], operator="=")
+            )
         else:
             lo, hi = num_bounds[feat]
             if lo is not None and hi is not None and lo >= hi:
@@ -167,11 +192,14 @@ def find_counterfactual(
     root: Node,
     row: dict[str, ValueType],
     target_label: str | None = None,
+    domains: dict[str, list[str]] | None = None,
 ) -> CounterfactualResult | None:
     """Tìm phản thực tế thay đổi ít thuộc tính nhất bằng cách duyệt tập quy tắc từ cây.
 
+    ``domains`` là các giá trị hợp lệ của từng thuộc tính rời rạc; bỏ trống thì lấy từ cây.
     Ví dụ: với cây ``x <= 5 -> A; x > 5 -> B`` và ``row={'x': 2.0}``, trả về ``num_changes=1``.
     """
+    known = domains if domains is not None else _known_values(root)
     original_label = predict_one(root, row)
     if target_label is not None and target_label == original_label:
         return CounterfactualResult(
@@ -182,12 +210,13 @@ def find_counterfactual(
         )
 
     best: CounterfactualResult | None = None
-    for rule in extract_rules(root):
+    # Xét quy tắc của lá trước: khi hòa số thay đổi thì ưu tiên giá trị cây đã học.
+    for rule in sorted(extract_rules(root), key=lambda r: r.is_default):
         if rule.label == original_label:
             continue
         if target_label is not None and rule.label != target_label:
             continue
-        changes = _changes_for_rule(rule, row)
+        changes = _changes_for_rule(rule, row, known)
         if changes is None:
             continue
         if best is None or len(changes) < best.num_changes:

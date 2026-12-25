@@ -11,12 +11,12 @@ Ký hiệu: `n = |D|` (số mẫu), `m = |F|` (số thuộc tính), `|C|` (số 
 | Chọn ngưỡng tối ưu 1 cột liên tục (T2) | `data/threshold.py` | `O(n log n)` | `O(n)` |
 | Entropy `H(D)` | `tree/metrics.py` | `O(n)` | `O(|C|)` |
 | Độ lợi thông tin `IG(D, A)` / `GR(D, A)` | `tree/metrics.py` | `O(n)` | `O(|V| · |C|)` |
-| Dựng cây ID3 / C4.5 (1 nút) | `tree/builder.py` | `O(m · n log n)` | `O(n · m)` |
-| Dựng toàn bộ cây (giới hạn độ sâu `d`) | `tree/builder.py` | `O(d · m · n log n)` | `O(N + d · n)` |
+| Dựng cây ID3 / C4.5 (1 nút) | `tree/builder.py` | `O(m · n log n)` | `O(n)` |
+| Dựng toàn bộ cây (giới hạn độ sâu `d`) | `tree/builder.py` | `O(d · m · n log n)` | `O(N + (m + d) · n)` |
 | Dự đoán 1 hồ sơ (`predict_one`) | `tree/builder.py` | `O(d)` | `O(1)` |
-| Cắt tỉa giảm lỗi REP (`reduced_error_prune`) | `prune/rep.py` | `O(N · |D_val| · d)` | `O(N)` (bản sao cây) |
-| Trích toàn bộ quy tắc (`extract_rules`) | `explain/rules.py` | `O(L · d)` | `O(L · d)` |
+| Cắt tỉa giảm lỗi REP (`reduced_error_prune`) | `prune/rep.py` | `O(N + |D_val| · d²)` | `O(N + |D_val| · d)` |
+| Trích toàn bộ quy tắc (`extract_rules`) | `explain/rules.py` | `O(N · (d + |V| log |V|))` | `O(N · (d + |V|))` |
 | Giải thích 1 dự đoán (`explain_prediction`) | `explain/rules.py` | `O(d)` | `O(d)` |
-| Phản thực tế tối tiểu (`find_counterfactual`) | `explain/counterfactual.py` | `O(L · d)` | `O(d)` |
+| Phản thực tế tối tiểu (`find_counterfactual`, T4) | `explain/counterfactual.py` | `O(N · (d + |V|) · |V|)` | `O(N · (d + |V|))` |
 | Kiểm chứng chéo `k`-fold | `eval/metrics.py` | `O(k · d · m · n log n)` | `O(n · m)` |
 | Kiểm toán công bằng (`group_fairness_audit`) | `eval/fairness.py` | `O(n)` | `O(|G|)` |

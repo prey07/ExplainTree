@@ -60,7 +60,8 @@ def test_rules_extract_and_explain() -> None:
     tree = build_tree(ds)
     rules = extract_rules(tree)
 
-    assert len(rules) == tree.count_leaves()
+    # Mỗi lá một quy tắc; quy tắc mặc định (giá trị lạ) được đánh dấu riêng.
+    assert len([r for r in rules if not r.is_default]) == tree.count_leaves()
     for row, expected in zip(ds.rows, predict(tree, ds.rows), strict=True):
         assert predict_with_rules(rules, row) == expected
         expl = explain_prediction(tree, row)

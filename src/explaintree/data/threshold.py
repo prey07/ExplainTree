@@ -24,7 +24,7 @@ class _ValueGroup:
     """Nhóm các mẫu có cùng một giá trị số và bộ đếm nhãn tương ứng."""
 
     value: float
-    counts: Counter[str]
+    counts: dict[str, int]
 
 
 def _first_value(pair: tuple[float, str]) -> float:
@@ -36,28 +36,25 @@ def _first_value(pair: tuple[float, str]) -> float:
 
 
 def _group_by_distinct_value(values: list[float], labels: list[str]) -> list[_ValueGroup]:
-    """Sắp xếp O(n log n) và gom bộ đếm nhãn theo từng giá trị phân biệt.
+    """Đếm nhãn theo từng giá trị phân biệt, các nhóm xếp theo giá trị tăng dần.
 
+    Đếm trước rồi mới sắp xếp, vì số cặp (giá trị, nhãn) khác nhau thường ít hơn số mẫu nhiều.
     Ví dụ: ``values=[5.0, 5.0, 7.0], labels=['a', 'b', 'b']`` cho 2 nhóm ``5.0`` và ``7.0``.
     """
-    pairs: list[tuple[float, str]] = []
-    for val, lbl in zip(values, labels, strict=True):
-        pairs.append((val, lbl))
-    pairs.sort(key=_first_value)
-
+    pair_counts = Counter(zip(values, labels, strict=True))
     groups: list[_ValueGroup] = []
-    for val, label in pairs:
+    for pair in sorted(pair_counts, key=_first_value):
+        val, label = pair
         if not groups or groups[-1].value != val:
-            groups.append(_ValueGroup(value=val, counts=Counter({label: 1})))
-        else:
-            groups[-1].counts[label] += 1
+            groups.append(_ValueGroup(value=val, counts={}))
+        groups[-1].counts[label] = pair_counts[pair]
     return groups
 
 
-def _has_label_boundary(left_labels: Counter[str], right_labels: Counter[str]) -> bool:
+def _has_label_boundary(left_labels: dict[str, int], right_labels: dict[str, int]) -> bool:
     """Kiểm tra hai nhóm giá trị liền kề có ít nhất một cặp nhãn khác nhau không.
 
-    Ví dụ: ``Counter({'a': 1})`` và ``Counter({'b': 1})`` trả về ``True``.
+    Ví dụ: ``{'a': 1}`` và ``{'b': 1}`` trả về ``True``.
     """
     if len(left_labels) > 1 or len(right_labels) > 1:
         return True
@@ -130,9 +127,9 @@ def best_numeric_threshold(
         return None
 
     total = len(values)
-    right_counts: Counter[str] = Counter(labels)
-    parent_entropy = entropy_from_counts(dict(right_counts), total)
-    left_counts: Counter[str] = Counter()
+    right_counts = dict(Counter(labels))
+    parent_entropy = entropy_from_counts(right_counts, total)
+    left_counts: dict[str, int] = {}
     left_total = 0
 
     best_ig = -1.0
@@ -141,7 +138,7 @@ def best_numeric_threshold(
         left_grp = groups[idx]
         right_grp = groups[idx + 1]
         for label, cnt in left_grp.counts.items():
-            left_counts[label] += cnt
+            left_counts[label] = left_counts.get(label, 0) + cnt
             right_counts[label] -= cnt
             left_total += cnt
 
@@ -152,7 +149,7 @@ def best_numeric_threshold(
             continue
 
         ig, gr = _split_ig_and_gr(
-            parent_entropy, dict(left_counts), left_total, dict(right_counts), right_total
+            parent_entropy, left_counts, left_total, right_counts, right_total
         )
         score = ig if criterion == "id3" else gr
         if score is None:

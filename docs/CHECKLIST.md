@@ -9,9 +9,9 @@ Mục nào chưa có bằng chứng thì **không được tick**.
 |---|---|---|---|---|
 | F1 | CSV, cột mục tiêu, rời rạc/liên tục, ngưỡng, giá trị thiếu | `src/explaintree/data/` | `src/explaintree/data/{loader,imputer,threshold}.py`, `pytest` 19 passed (phủ nhánh 98%), `ruff` & `mypy` sạch | ☑ |
 | F2 | ID3 + C4.5, tham số, vẽ cây tương tác | `src/explaintree/tree/`, `web/` | `src/explaintree/tree/{node,metrics,builder}.py`, `web/src/TreeView.jsx` | ☑ |
-| F3 | Cắt tỉa + so sánh trước/sau | `src/explaintree/prune/` | `src/explaintree/prune/rep.py`, `tests/unit/test_prune_explain_eval.py`, `tests/property/test_explain_prune_property.py` | ☑ |
-| F4 | Đường đi quyết định, quy tắc NẾU-THÌ, xuất cả cây | `src/explaintree/explain/rules.py` | `src/explaintree/explain/rules.py`, `tests/property/test_explain_prune_property.py` | ☑ |
-| F5 | Phản thực tế | `src/explaintree/explain/counterfactual.py` | `src/explaintree/explain/counterfactual.py`, `tests/bruteforce/test_counterfactual_bruteforce.py` | ☑ |
+| F3 | Cắt tỉa + so sánh trước/sau | `src/explaintree/prune/` | `src/explaintree/prune/rep.py`, `tests/unit/test_prune_explain_eval.py`, `tests/property/{test_explain_prune_property,test_prune_optimal_property}.py` (so với vét cạn mọi cách cắt) | ☑ |
+| F4 | Đường đi quyết định, quy tắc NẾU-THÌ, xuất cả cây | `src/explaintree/explain/rules.py` | `src/explaintree/explain/rules.py`, `tests/property/test_explain_prune_property.py`, `tests/property/test_unseen_value_property.py` | ☑ |
+| F5 | Phản thực tế | `src/explaintree/explain/counterfactual.py` | `src/explaintree/explain/counterfactual.py`, `tests/bruteforce/test_counterfactual_bruteforce.py`, `tests/property/test_unseen_value_property.py` | ☑ |
 
 ## Toán và chứng minh (T, M)
 
@@ -20,7 +20,7 @@ Mục nào chưa có bằng chứng thì **không được tick**.
 | T1 | IG ≥ 0, đẳng thức khi độc lập | `docs/math/T1_ig_nonneg.md` | `docs/math/T1_ig_nonneg.md`, `tests/property/test_ig_property.py` | ☑ |
 | T2 | Ngưỡng chỉ ở điểm biên, O(n log n) | `docs/math/T2_threshold.md` | `docs/math/T2_threshold.md`, `tests/bruteforce/test_threshold_bruteforce.py`, `tests/property/test_threshold_property.py` | ☑ |
 | T3 | Mọi hàm Boole có cây; có hàm cần 2ⁿ lá | `docs/math/T3_boolean_trees.md` | `docs/math/T3_boolean_trees.md` | ☑ |
-| T4 | Phản thực tế tối tiểu | `docs/math/T4_counterfactual.md` | `docs/math/T4_counterfactual.md`, `tests/bruteforce/test_counterfactual_bruteforce.py` | ☑ |
+| T4 | Phản thực tế tối tiểu | `docs/math/T4_counterfactual.md` | `docs/math/T4_counterfactual.md`, `tests/bruteforce/test_counterfactual_bruteforce.py`, `tests/property/test_unseen_value_property.py` | ☑ |
 | M1 | Phát biểu hình thức | `docs/math/00_mo_hinh.md` | `docs/math/00_mo_hinh.md` | ☑ |
 | M2 | Chứng minh đúng, trích nguồn | `docs/math/` | `docs/math/T1`–`T4` | ☑ |
 | M3 | Độ phức tạp thời gian và bộ nhớ | `docs/math/01_do_phuc_tap.md` | `docs/math/01_do_phuc_tap.md` | ☑ |
@@ -43,12 +43,12 @@ Mục nào chưa có bằng chứng thì **không được tick**.
 |---|---|---|---|---|
 | R1 | Lõi tự cài, không import scikit-learn trong `src/` | `src/` | Toàn bộ `src/explaintree/` thuần Python | ☑ |
 | R2 | Tách 3 lớp: lõi / API / giao diện | `src/`, `api/`, `web/` | `src/explaintree/`, `api/main.py`, `web/src/App.jsx` | ☑ |
-| R3 | Unit ≥ 85% nhánh; đối chứng; Hypothesis; mutation | `tests/` | `pytest` 36 passed (97% nhánh), chưa chạy `mutmut` | ☐ |
+| R3 | Unit ≥ 85% nhánh; đối chứng; Hypothesis; mutation | `tests/` | `pytest` 76 passed (độ phủ dòng và nhánh gộp 96%), chưa chạy `mutmut` | ☐ |
 | R4 | README, phiên bản thư viện, tập lệnh tái lập, seed cố định | `README.md`, `experiments/` | `README.md`, `pyproject.toml`, `experiments/run_all.py` | ☑ |
 | R5 | Nguồn, giấy phép, ngày truy cập dữ liệu | `data/DATA_SOURCES.md` | `data/DATA_SOURCES.md` (đã tra cứu UCI CC BY 4.0 ngày 2026-12-20) | ☑ |
-| R6 | Giao diện, xử lý lỗi nhập, có giải thích | `web/`, `api/` | `api/main.py` (4xx tiếng Việt), `web/src/App.jsx` | ☑ |
+| R6 | Giao diện, xử lý lỗi nhập, có giải thích | `web/`, `api/` | `api/{main,errors}.py` (4xx tiếng Việt), `tests/unit/test_api_regressions.py`, `web/src/App.jsx` | ☑ |
 | R7 | Chạy bằng một lệnh hoặc triển khai demo | `docker-compose.yml`, `Makefile` | `docker-compose.yml`, `Makefile`, `README.md` | ☑ |
-| R8 | Đo hiệu năng, profiler, một vòng tối ưu trước/sau | `experiments/` | Đã có `median`/`IQR` và `profile_credit.txt`; chưa làm vòng tối ưu sau | ☐ |
+| R8 | Đo hiệu năng, profiler, một vòng tối ưu trước/sau | `experiments/` | `experiments/bench_optimization.py`; `experiments/results/{optimization.csv,optimization_profile.txt,machine.txt,R8_optimization.md}` (trung vị, Q1, Q3, cấu hình máy, cây giữ nguyên) | ☑ |
 | R9 | CI (test, độ phủ, mypy, Lean) + pull request có người duyệt | `.github/workflows/ci.yml` | Chưa có bằng chứng CI chạy xanh trên GitHub và PR được duyệt | ☐ |
 
 ## Hồ sơ nộp

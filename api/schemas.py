@@ -16,6 +16,9 @@ class BuildTreeRequest(BaseModel):
     val_ratio: float = Field(default=0.2, gt=0.0, lt=1.0)
     test_ratio: float = Field(default=0.2, gt=0.0, lt=1.0)
     seed: int = 42
+    excluded_features: list[str] = Field(default_factory=list)
+    # Kiểu cột người dùng tự chọn; cột không nêu thì hệ thống tự nhận.
+    column_types: dict[str, Literal["categorical", "numeric"]] = Field(default_factory=dict)
 
 
 class PredictRequest(BaseModel):
@@ -34,6 +37,9 @@ class CrossValidateRequest(BaseModel):
     min_samples_leaf: int = Field(default=1, ge=1)
     k: int = Field(default=10, ge=2)
     seed: int = 42
+    excluded_features: list[str] = Field(default_factory=list)
+    # Kiểu cột người dùng tự chọn; cột không nêu thì hệ thống tự nhận.
+    column_types: dict[str, Literal["categorical", "numeric"]] = Field(default_factory=dict)
 
 
 class FairnessRequest(BaseModel):

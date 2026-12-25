@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from explaintree.data.loader import DataFormatError, Dataset
 from explaintree.tree.builder import predict
@@ -20,15 +20,6 @@ class PruneResult:
     leaves_after: int
     val_acc_before: float
     val_acc_after: float
-    pruned_count: int
-
-
-@dataclass(frozen=True)
-class _PruneState:
-    """Trạng thái cây, độ chính xác và số nút đã cắt tỉa hiện tại."""
-
-    tree: Node
-    accuracy: float
     pruned_count: int
 
 
@@ -64,52 +55,42 @@ def _collapse_to_leaf(node: Node) -> Node:
     return Node(class_counts=dict(node.class_counts), label=label)
 
 
-def _replace_node(node: Node, target: Node, replacement: Node) -> Node:
-    """Tạo bản sao cây mới có ``target`` được thay bằng ``replacement``, không sửa tại chỗ.
+def _prune_bottom_up(node: Node, val: Dataset) -> tuple[Node, int]:
+    """Cắt tỉa cây con tại node, trả về (cây mới, số lần cắt), không sửa cây gốc.
 
-    Ví dụ: thay nút con bên trái bằng một lá mới và giữ nguyên các nhánh khác.
+    Chỉ cần xét các mẫu kiểm định đi tới node, vì cắt ở đây không ảnh hưởng mẫu khác.
+    Ví dụ: 4 mẫu tới node, cây con đúng 2, lá đa số đúng 3 thì thay node bằng lá.
     """
-    if node is target:
-        return replacement
     if node.is_leaf():
-        return node
+        return node, 0
+    # 1. Cắt tỉa các con trước (hậu thứ tự), mỗi con chỉ nhận mẫu của nhánh nó.
     new_children: dict[str, Node] = {}
+    pruned = 0
     for key, child in node.children.items():
-        new_children[key] = _replace_node(child, target, replacement)
-    return Node(
-        class_counts=dict(node.class_counts),
-        label=node.label,
-        feature=node.feature,
-        kind=node.kind,
-        threshold=node.threshold,
-        children=new_children,
-        majority_label=node.majority_label,
-    )
+        new_children[key], count = _prune_bottom_up(child, _rows_of_branch(node, key, val))
+        pruned += count
+    subtree = replace(node, children=new_children)
+    # 2. So cây con ĐÃ cắt tỉa với một lá nhãn đa số.
+    leaf = _collapse_to_leaf(node)
+    if _accuracy(leaf, val) >= _accuracy(subtree, val):
+        return leaf, pruned + 1
+    return subtree, pruned
 
 
-def _prune_bottom_up(current: Node, state: _PruneState, val_dataset: Dataset) -> _PruneState:
-    """Duyệt hậu thứ tự (bottom-up): thử thay nút trong bằng lá mới nếu không giảm accuracy.
-
-    Ví dụ: nếu thay nút con thành lá giúp accuracy kiểm định tăng từ 0.5 lên 0.75 thì giữ lá.
-    """
-    if current.is_leaf():
-        return state
-
-    next_state = state
-    for key in list(current.children.keys()):
-        child = current.children[key]
-        if not child.is_leaf():
-            next_state = _prune_bottom_up(child, next_state, val_dataset)
-
-    candidate_tree = _replace_node(next_state.tree, current, _collapse_to_leaf(current))
-    candidate_acc = _accuracy(candidate_tree, val_dataset)
-    if candidate_acc >= next_state.accuracy:
-        return _PruneState(
-            tree=candidate_tree,
-            accuracy=candidate_acc,
-            pruned_count=next_state.pruned_count + 1,
-        )
-    return next_state
+def _rows_of_branch(node: Node, key: str, val: Dataset) -> Dataset:
+    """Lọc các mẫu kiểm định đi vào nhánh key của node."""
+    assert node.feature is not None
+    keep: list[int] = []
+    for idx, row in enumerate(val.rows):
+        value = row[node.feature]
+        if node.kind == "numeric":
+            assert node.threshold is not None and isinstance(value, (int, float))
+            branch = "<=" if value <= node.threshold else ">"
+        else:
+            branch = str(value)
+        if branch == key:
+            keep.append(idx)
+    return replace(val, rows=[val.rows[i] for i in keep], labels=[val.labels[i] for i in keep])
 
 
 def reduced_error_prune(tree: Node, val_dataset: Dataset) -> PruneResult:
@@ -124,16 +105,15 @@ def reduced_error_prune(tree: Node, val_dataset: Dataset) -> PruneResult:
     leaves_before = tree.count_leaves()
     acc_before = _accuracy(tree, val_dataset)
 
-    initial_state = _PruneState(tree=tree, accuracy=acc_before, pruned_count=0)
-    final_state = _prune_bottom_up(tree, initial_state, val_dataset)
+    new_tree, pruned_count = _prune_bottom_up(tree, val_dataset)
 
     return PruneResult(
-        tree=final_state.tree,
+        tree=new_tree,
         nodes_before=nodes_before,
-        nodes_after=final_state.tree.count_nodes(),
+        nodes_after=new_tree.count_nodes(),
         leaves_before=leaves_before,
-        leaves_after=final_state.tree.count_leaves(),
+        leaves_after=new_tree.count_leaves(),
         val_acc_before=acc_before,
-        val_acc_after=final_state.accuracy,
-        pruned_count=final_state.pruned_count,
+        val_acc_after=_accuracy(new_tree, val_dataset),
+        pruned_count=pruned_count,
     )

@@ -1,0 +1,218 @@
+/* Toàn bộ hoạt họa của giao diện. Người dùng bật "giảm chuyển động" thì tắt hết (cuối tệp). */
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(14px); }
+}
+
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.4); }
+  70% { transform: scale(1.06); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+@keyframes draw-line {
+  from { stroke-dashoffset: 1; }
+}
+
+@keyframes flow {
+  to { stroke-dashoffset: -20; }
+}
+
+@keyframes grow-bar {
+  from { transform: scaleX(0); }
+}
+
+@keyframes shake {
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Chuyển trang: tiêu đề và từng thẻ hiện lần lượt */
+main h2 {
+  animation: rise-in 0.35s ease-out;
+}
+
+.page-body .card {
+  animation: rise-in 0.45s ease-out backwards;
+}
+
+.page-body .card:nth-child(2) { animation-delay: 0.07s; }
+.page-body .card:nth-child(3) { animation-delay: 0.14s; }
+.page-body .card:nth-child(4) { animation-delay: 0.21s; }
+.page-body .card:nth-child(5) { animation-delay: 0.28s; }
+.page-body .card:nth-child(n + 6) { animation-delay: 0.35s; }
+
+/* Nút bấm và menu */
+button {
+  transition: transform 0.15s, box-shadow 0.15s, background-color 0.2s, opacity 0.2s;
+}
+
+main button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px #0b4f5533;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+nav button:hover {
+  transform: translateX(4px);
+}
+
+.stat {
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.stat:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 26px #0b4f5522;
+}
+
+input,
+select,
+textarea {
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px #5eead455;
+}
+
+/* Kết quả vừa tính xong */
+.result {
+  animation: rise-in 0.4s ease-out;
+}
+
+.bar {
+  transform-origin: left;
+  animation: grow-bar 0.9s ease-out;
+}
+
+.alert-error {
+  animation: shake 0.4s;
+}
+
+.busy-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: rise-in 0.25s ease-out;
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 3px solid #ffffff55;
+  border-top-color: #5eead4;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+/* Cây mọc dần từ gốc xuống lá: tầng càng sâu (--depth) hiện càng muộn */
+.tree-node {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pop-in 0.4s ease-out backwards;
+  animation-delay: calc(var(--depth) * 0.16s);
+}
+
+.tree-node rect {
+  transition: filter 0.2s, stroke-width 0.2s;
+}
+
+.tree-node:hover rect {
+  filter: brightness(0.95) drop-shadow(0 3px 5px #0b4f5544);
+}
+
+.tree-node.selected rect {
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+
+.tree-edge {
+  stroke-dasharray: 1;
+  animation: draw-line 0.35s ease-out backwards;
+  animation-delay: calc(var(--depth) * 0.16s + 0.1s);
+}
+
+.tree-label {
+  animation: fade-in 0.3s backwards;
+  animation-delay: calc(var(--depth) * 0.16s + 0.3s);
+}
+
+/* Đường đi của hồ sơ vừa dự đoán: nét đứt chạy theo chiều từ gốc xuống lá */
+.tree-flow {
+  stroke: #b45309;
+  stroke-width: 3;
+  stroke-dasharray: 6 14;
+  stroke-linecap: round;
+  animation: flow 0.9s linear infinite;
+}
+
+/* Hình minh họa ở trang Tổng quan */
+.hero {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+.hero-tree {
+  width: 230px;
+  max-width: 100%;
+}
+
+.hero-edge {
+  stroke: #9bbbbb;
+  stroke-width: 3;
+  stroke-dasharray: 1;
+  animation: draw-line 0.6s ease-out 0.2s backwards;
+}
+
+.hero-node { stroke-width: 2; }
+.hero-node.inner { fill: #dbeafe; stroke: #3b82f6; }
+.hero-node.yes { fill: #d5f0dd; stroke: #16a34a; }
+.hero-node.no { fill: #ffe4e6; stroke: var(--no); }
+
+.hero-dot {
+  fill: #f59e0b;
+  animation: walk-down 6s ease-in-out 1s infinite;
+}
+
+/* Lần lượt đi tới ba lá; khoảng cách khớp với tọa độ nút trong HeroTree.jsx */
+@keyframes walk-down {
+  0%, 4% { transform: translate(0, 0); opacity: 1; }
+  12% { transform: translate(-65px, 60px); }
+  20%, 28% { transform: translate(-32px, 120px); opacity: 1; }
+  32% { transform: translate(-32px, 120px); opacity: 0; }
+  33% { transform: translate(0, 0); opacity: 0; }
+  37% { transform: translate(0, 0); opacity: 1; }
+  47%, 60% { transform: translate(65px, 60px); opacity: 1; }
+  64% { transform: translate(65px, 60px); opacity: 0; }
+  65% { transform: translate(0, 0); opacity: 0; }
+  69% { transform: translate(0, 0); opacity: 1; }
+  77% { transform: translate(-65px, 60px); }
+  85%, 95% { transform: translate(-98px, 120px); opacity: 1; }
+  99% { transform: translate(-98px, 120px); opacity: 0; }
+  100% { transform: translate(0, 0); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

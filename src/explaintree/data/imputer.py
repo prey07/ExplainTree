@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import math
 import random
 import statistics
 from collections import Counter
 from dataclasses import dataclass
 
-from explaintree.data.loader import DataFormatError, Dataset, ValueType
+from explaintree.data.loader import ColumnType, DataFormatError, Dataset, ValueType
 
 
 @dataclass
@@ -86,6 +87,36 @@ def apply_imputer(dataset: Dataset, plan: ImputationPlan) -> Dataset:
         missing_counts=dict(dataset.missing_counts),
         imputation_info=info,
     )
+
+
+def complete_row(
+    row: dict[str, ValueType],
+    plan: ImputationPlan,
+    feature_types: dict[str, ColumnType],
+) -> tuple[dict[str, ValueType], dict[str, ValueType]]:
+    """Chuẩn hóa một hồ sơ mới: đổi chuỗi số thành số, điền ô trống như khi huấn luyện.
+
+    Trả về (hồ sơ đầy đủ, các ô đã điền). Ví dụ: thiếu ``tuoi`` thì điền trung vị tập huấn luyện.
+    """
+    full: dict[str, ValueType] = {}
+    filled: dict[str, ValueType] = {}
+    for feat, col_type in feature_types.items():
+        val = row.get(feat)
+        if val is None or str(val).strip() == "":
+            filled[feat] = full[feat] = plan.fill_values[feat]
+        elif col_type == "numeric":
+            try:
+                full[feat] = float(val)
+            except ValueError as exc:
+                raise DataFormatError(f"Giá trị '{val}' ở cột '{feat}' phải là số.") from exc
+            if not math.isfinite(float(val)):
+                raise DataFormatError(f"Giá trị '{val}' ở cột '{feat}' phải là số hữu hạn.")
+        elif isinstance(val, float) and val.is_integer():
+            # JSON biến mã 1 thành 1.0, trong khi CSV ghi "1".
+            full[feat] = str(int(val))
+        else:
+            full[feat] = str(val).strip()
+    return full, filled
 
 
 def train_test_split(

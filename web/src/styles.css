@@ -141,6 +141,19 @@ button:hover {
   filter: brightness(1.08);
 }
 
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  filter: none;
+}
+
+.page-body {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
 button.secondary {
   background: #475569;
 }
@@ -243,4 +256,15 @@ svg text {
   main {
     padding: 14px;
   }
+}
+
+.note {
+  color: var(--mute);
+  font-size: 14px;
+  margin: 8px 0;
+}
+
+table input[type="checkbox"] {
+  width: auto;
+  margin: 0;
 }

@@ -13,6 +13,8 @@ import time
 from io import StringIO
 from pathlib import Path
 
+from bench_optimization import run_optimization_benchmark
+
 from explaintree.data import Dataset, apply_imputer, fit_imputer, load_csv, train_test_split
 from explaintree.eval import compute_metrics, group_fairness_audit
 from explaintree.tree import Criterion, build_tree, predict
@@ -263,6 +265,7 @@ def main() -> None:
         ])
         writer.writerows(summary_rows)
     print(f"Đã ghi kết quả vào {out_csv}")
+    run_optimization_benchmark()
 
 
 if __name__ == "__main__":

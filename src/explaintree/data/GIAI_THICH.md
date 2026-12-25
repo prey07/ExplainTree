@@ -28,7 +28,7 @@ Giả sử ta có 4 hồ sơ trong **tập huấn luyện** với cột số `Di
    - Trung vị = `6.0`. Hồ sơ 2 được điền `Diem = 6.0`.
    - Ghi nhận: `"trung vị (median = 6); đã điền 1 ô"`.
 2. **Tìm ngưỡng tối ưu (`threshold.py`):**
-   - Sắp xếp theo `Diem`: `(4.0, Rot)`, `(6.0, Rot)`, `(6.0, Dau)`, `(8.0, Dau)`.
+   - Đếm từng cặp (giá trị, nhãn) rồi sắp xếp theo `Diem`: `(4.0, Rot): 1`, `(6.0, Rot): 1`, `(6.0, Dau): 1`, `(8.0, Dau): 1`. Nếu có 100 hồ sơ `(6.0, Dau)` thì vẫn chỉ là một cặp với số đếm 100, nên sắp xếp nhanh hơn.
    - Gom theo giá trị phân biệt: `4.0` (`{Rot: 1}`), `6.0` (`{Rot: 1, Dau: 1}`), `8.0` (`{Dau: 1}`).
    - Điểm giữa:
      - `t_1 = (4.0 + 6.0) / 2 = 5.0` (đổi nhãn vì `6.0` có `Dau`) → tính `IG(5.0) = 1.0 - (3/4)·H(1/3, 2/3) ≈ 0.3113`.
