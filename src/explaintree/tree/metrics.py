@@ -29,13 +29,19 @@ def entropy(labels: list[str]) -> float:
     return entropy_from_counts(dict(counts), len(labels))
 
 
-def _partition_labels(feature_values: list[str], labels: list[str]) -> dict[str, list[str]]:
-    """Gom danh sách nhãn theo từng giá trị rời rạc của thuộc tính A."""
+def _count_labels_by_value(
+    feature_values: list[str], labels: list[str]
+) -> dict[str, dict[str, int]]:
+    """Đếm nhãn theo từng giá trị rời rạc của thuộc tính A.
+
+    Entropy chỉ cần số đếm nên không phải chép lại danh sách nhãn của từng nhóm.
+    Ví dụ: ``['x', 'x', 'y'], ['a', 'b', 'b']`` cho ``{'x': {'a': 1, 'b': 1}, 'y': {'b': 1}}``.
+    """
     if len(feature_values) != len(labels):
         raise ValueError("Độ dài feature_values và labels phải bằng nhau.")
-    groups: dict[str, list[str]] = {}
-    for val, lbl in zip(feature_values, labels, strict=True):
-        groups.setdefault(val, []).append(lbl)
+    groups: dict[str, dict[str, int]] = {}
+    for (val, lbl), count in Counter(zip(feature_values, labels, strict=True)).items():
+        groups.setdefault(val, {})[lbl] = count
     return groups
 
 
@@ -43,10 +49,14 @@ def information_gain(feature_values: list[str], labels: list[str]) -> float:
     """Tính độ lợi thông tin IG(D, A) = H(D) - sum (|D_v|/|D|) * H(D_v)."""
     if not labels:
         return 0.0
-    groups = _partition_labels(feature_values, labels)
+    groups = _count_labels_by_value(feature_values, labels)
     total = len(labels)
     parent_h = entropy(labels)
-    weighted_h = sum((len(sub) / total) * entropy(sub) for sub in groups.values())
+    branch_terms: list[float] = []
+    for counts in groups.values():
+        size = sum(counts.values())
+        branch_terms.append((size / total) * entropy_from_counts(counts, size))
+    weighted_h = sum(branch_terms)
     # Kẹp >= 0 để tránh sai số dấu phẩy động cỡ -1e-16 khi IG thực tế bằng 0.
     return max(0.0, parent_h - weighted_h)
 

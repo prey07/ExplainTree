@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-import csv
-import io
 import os
 import uuid
 from dataclasses import dataclass
-from typing import TypeVar
+from typing import Literal, TypeVar
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
+from api.errors import validation_error_handler
 from api.schemas import (
     BuildTreeRequest,
     CounterfactualRequest,
@@ -23,9 +24,13 @@ from explaintree.data import (
     DEFAULT_MISSING_TOKENS,
     DataFormatError,
     Dataset,
+    ImputationPlan,
     apply_imputer,
+    complete_row,
+    drop_features,
     fit_imputer,
     load_csv,
+    summarize_columns,
     train_val_test_split,
 )
 from explaintree.eval import group_fairness_audit, k_fold_cross_validate
@@ -50,11 +55,47 @@ class _StoredTree:
     val_dataset: Dataset
     test_dataset: Dataset
     imputation_info: dict[str, str]
+    # Giữ cả cột đã loại khỏi huấn luyện để kiểm toán công bằng.
     test_raw_rows: list[dict[str, float | str | None]]
+    plan: ImputationPlan
+    domains: dict[str, list[str]]
+    pruned: Node | None = None
+
+
+TreeVersion = Literal["full", "pruned"]
+
+
+def _get_tree(tree_id: str) -> _StoredTree:
+    stored = _TREES.get(tree_id)
+    if stored is None:
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy tree_id '{tree_id}'.")
+    return stored
+
+
+def _pick_version(stored: _StoredTree, version: TreeVersion | None) -> Node:
+    """Chọn cây đầy đủ hay cây đã cắt; không nói rõ thì dùng cây đã cắt nếu có."""
+    if version == "full":
+        return stored.tree
+    if stored.pruned is not None:
+        return stored.pruned
+    if version == "pruned":
+        raise HTTPException(status_code=400, detail="Cây này chưa được cắt tỉa.")
+    return stored.tree
+
+
+def _complete(
+    stored: _StoredTree, row: dict[str, float | str | None]
+) -> tuple[dict[str, float | str | None], dict[str, float | str | None]]:
+    """Điền ô trống của hồ sơ giống lúc huấn luyện; trả 400 nếu cột số nhận chữ."""
+    try:
+        return complete_row(row, stored.plan, dict(stored.test_dataset.feature_types))
+    except DataFormatError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # Giới hạn 10 MB mỗi tệp CSV tải lên.
 MAX_STORED_ITEMS = 50
+MAX_LISTED_VALUES = 200
 _T = TypeVar("_T")
 
 _DATASETS: dict[str, _StoredDataset] = {}
@@ -77,6 +118,7 @@ def _cors_origins() -> list[str]:
 
 
 app = FastAPI(title="ExplainTree API", version="0.1.0")
+app.add_exception_handler(RequestValidationError, validation_error_handler)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins(),
@@ -128,25 +170,16 @@ async def upload_dataset(
     except UnicodeDecodeError as exc:
         raise HTTPException(status_code=400, detail="Tệp CSV không đúng mã hóa UTF-8.") from exc
 
-    parsed_rows = [row for row in csv.reader(io.StringIO(text)) if any(c.strip() for c in row)]
-    if len(parsed_rows) < 2:
-        raise HTTPException(status_code=400, detail="Tệp CSV cần ít nhất 1 dòng tiêu đề và 1 dòng dữ liệu.")
-    header = [c.strip() for c in parsed_rows[0]]
-    if not header or any(not c for c in header):
-        raise HTTPException(status_code=400, detail="Dòng tiêu đề CSV không hợp lệ hoặc có cột rỗng.")
-
     tokens = _parse_missing_tokens(missing_tokens)
     try:
-        # Dùng cột cuối tạm thời để tận dụng hàm kiểm tra kiểu cột và ô trống của lõi.
-        temp_ds = load_csv(
-            text, target_column=header[-1], from_text=True, missing_tokens=tokens
-        )
+        summaries, data_rows = summarize_columns(text, tokens)
     except DataFormatError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    header = [col.name for col in summaries]
+    col_types: dict[str, str] = {col.name: col.column_type for col in summaries}
+    miss_counts = {col.name: col.missing_count for col in summaries}
     dataset_id = str(uuid.uuid4())[:8]
-    col_types: dict[str, str] = {**temp_ds.feature_types, temp_ds.target: "categorical"}
-    miss_counts: dict[str, int] = {**temp_ds.missing_counts, temp_ds.target: 0}
     _store_with_limit(
         _DATASETS,
         dataset_id,
@@ -155,38 +188,37 @@ async def upload_dataset(
             columns=header,
             column_types=col_types,
             missing_counts=miss_counts,
-            row_count=len(temp_ds),
+            row_count=len(data_rows),
             missing_tokens=tokens,
         ),
     )
-    distinct_values: dict[str, list[str]] = {}
-    for col in temp_ds.features:
-        if temp_ds.feature_types[col] == "categorical":
-            vals = sorted({str(r[col]) for r in temp_ds.rows if r[col] is not None})
-            distinct_values[col] = vals[:50]
-    distinct_values[temp_ds.target] = sorted(set(temp_ds.labels))
-
-    preview_rows: list[dict[str, str]] = []
-    for row_idx in range(min(8, len(temp_ds))):
-        raw_r = temp_ds.rows[row_idx]
-        preview_row = {col: ("" if raw_r[col] is None else str(raw_r[col])) for col in temp_ds.features}
-        preview_row[temp_ds.target] = temp_ds.labels[row_idx]
-        preview_rows.append(preview_row)
-
+    preview_rows = [
+        {
+            name: ("" if cell.strip() in tokens else cell.strip())
+            for name, cell in zip(header, row, strict=True)
+        }
+        for row in data_rows[:8]
+    ]
     return {
         "dataset_id": dataset_id,
         "columns": header,
         "column_types": col_types,
         "missing_counts": miss_counts,
-        "row_count": len(temp_ds),
+        "row_count": len(data_rows),
         "missing_tokens": list(tokens),
         "preview_rows": preview_rows,
-        "distinct_values": distinct_values,
+        "distinct_values": {
+            col.name: col.distinct_values
+            for col in summaries
+            # Cột quá nhiều giá trị thì giao diện dùng ô nhập chữ thay cho danh sách chọn.
+            # Cột số cũng cần danh sách này, phòng khi người dùng đổi nó sang rời rạc.
+            if len(col.distinct_values) <= MAX_LISTED_VALUES
+        },
     }
 
 
 @app.post("/trees")
-def create_tree(req: BuildTreeRequest) -> dict[str, object]:
+def create_tree(req: BuildTreeRequest) -> JSONResponse:
     """Dựng cây ID3 hoặc C4.5 từ dataset đã tải lên (chia 3 tập train/val/test)."""
     stored = _DATASETS.get(req.dataset_id)
     if stored is None:
@@ -198,22 +230,31 @@ def create_tree(req: BuildTreeRequest) -> dict[str, object]:
             target_column=req.target_column,
             from_text=True,
             missing_tokens=stored.missing_tokens,
+            column_types=req.column_types,
         )
         train_raw, val_raw, test_raw = train_val_test_split(
             full_ds, val_ratio=req.val_ratio, test_ratio=req.test_ratio, seed=req.seed
         )
-        plan = fit_imputer(train_raw)
-        train_clean = apply_imputer(train_raw, plan)
-        val_clean = apply_imputer(val_raw, plan)
-        test_clean = apply_imputer(test_raw, plan)
+        excluded = req.excluded_features
+        train_kept = drop_features(train_raw, excluded)
+        plan = fit_imputer(train_kept)
+        train_clean = apply_imputer(train_kept, plan)
+        val_clean = apply_imputer(drop_features(val_raw, excluded), plan)
+        test_clean = apply_imputer(drop_features(test_raw, excluded), plan)
         tree = build_tree(
             train_clean,
             criterion=req.criterion,
             max_depth=req.max_depth,
             min_samples_leaf=req.min_samples_leaf,
         )
+        # Tự ghi JSON vì bộ ghi mặc định của FastAPI bản mới giới hạn độ lồng của cây sâu.
+        response = _tree_response(tree, req, (train_clean, val_clean, test_clean), full_ds)
     except DataFormatError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RecursionError as exc:
+        raise HTTPException(
+            status_code=400, detail="Cây quá sâu. Hãy đặt độ sâu tối đa (ví dụ 20) rồi thử lại."
+        ) from exc
 
     tree_id = str(uuid.uuid4())[:8]
     _store_with_limit(
@@ -225,36 +266,57 @@ def create_tree(req: BuildTreeRequest) -> dict[str, object]:
             test_dataset=test_clean,
             imputation_info=train_clean.imputation_info,
             test_raw_rows=test_raw.rows,
+            plan=plan,
+            domains=_domains(full_ds),
         ),
     )
+    return JSONResponse({"tree_id": tree_id, **response})
+
+
+def _domains(dataset: Dataset) -> dict[str, list[str]]:
+    """Các giá trị có thật của từng cột rời rạc, để phản thực tế không đề xuất giá trị lạ."""
     return {
-        "tree_id": tree_id,
+        feat: sorted({str(row[feat]) for row in dataset.rows if row[feat] is not None})
+        for feat in dataset.features
+        if dataset.feature_types[feat] == "categorical"
+    }
+
+
+def _tree_response(
+    tree: Node, req: BuildTreeRequest, parts: tuple[Dataset, Dataset, Dataset], full_ds: Dataset
+) -> dict[str, object]:
+    """Gom số liệu của cây vừa dựng."""
+    train, val, test = parts
+    return {
         "criterion": req.criterion,
         "nodes": tree.count_nodes(),
         "leaves": tree.count_leaves(),
         "depth": tree.depth(),
-        "train_accuracy": _accuracy(tree, train_clean),
-        "val_accuracy": _accuracy(tree, val_clean),
-        "test_accuracy": _accuracy(tree, test_clean),
-        "imputation_info": train_clean.imputation_info,
+        "train_accuracy": _accuracy(tree, train),
+        "val_accuracy": _accuracy(tree, val),
+        "test_accuracy": _accuracy(tree, test),
+        "imputation_info": train.imputation_info,
+        "features": train.features,
         "labels": sorted(set(full_ds.labels)),
         "tree": tree.to_dict(),
     }
 
 
 @app.post("/trees/{tree_id}/prune")
-def prune_tree(tree_id: str) -> dict[str, object]:
-    """Cắt tỉa giảm lỗi chỉ trên tập kiểm định và báo cáo độ chính xác cả val lẫn test."""
-    stored = _TREES.get(tree_id)
-    if stored is None:
-        raise HTTPException(status_code=404, detail=f"Không tìm thấy tree_id '{tree_id}'.")
+def prune_tree(tree_id: str) -> JSONResponse:
+    """Cắt tỉa giảm lỗi chỉ trên tập kiểm định và báo cáo độ chính xác cả val lẫn test.
+
+    Luôn cắt từ cây đầy đủ nên gọi nhiều lần vẫn cho cùng một so sánh trước và sau.
+    """
+    stored = _get_tree(tree_id)
 
     test_acc_before = _accuracy(stored.tree, stored.test_dataset)
     res = reduced_error_prune(stored.tree, stored.val_dataset)
     test_acc_after = _accuracy(res.tree, stored.test_dataset)
-    stored.tree = res.tree
-    return {
+    stored.pruned = res.tree
+    return JSONResponse({
         "tree_id": tree_id,
+        "depth_after": res.tree.depth(),
         "nodes_before": res.nodes_before,
         "nodes_after": res.nodes_after,
         "leaves_before": res.leaves_before,
@@ -265,17 +327,18 @@ def prune_tree(tree_id: str) -> dict[str, object]:
         "test_accuracy_after": test_acc_after,
         "pruned_count": res.pruned_count,
         "tree": res.tree.to_dict(),
-    }
+    })
 
 
 @app.post("/trees/{tree_id}/predict")
-def predict_row(tree_id: str, req: PredictRequest) -> dict[str, object]:
+def predict_row(
+    tree_id: str, req: PredictRequest, version: TreeVersion | None = None
+) -> dict[str, object]:
     """Dự đoán một hồ sơ kèm đường đi quyết định và quy tắc NẾU-THÌ."""
-    stored = _TREES.get(tree_id)
-    if stored is None:
-        raise HTTPException(status_code=404, detail=f"Không tìm thấy tree_id '{tree_id}'.")
+    stored = _get_tree(tree_id)
 
-    expl = explain_prediction(stored.tree, req.row)
+    row, filled = _complete(stored, req.row)
+    expl = explain_prediction(_pick_version(stored, version), row)
     return {
         "label": expl.label,
         "path": [
@@ -283,17 +346,16 @@ def predict_row(tree_id: str, req: PredictRequest) -> dict[str, object]:
         ],
         "rule_text": expl.rule_text,
         "fallback_used": expl.fallback_used,
+        "filled_values": filled,
     }
 
 
 @app.get("/trees/{tree_id}/rules")
-def get_rules(tree_id: str) -> dict[str, object]:
+def get_rules(tree_id: str, version: TreeVersion | None = None) -> dict[str, object]:
     """Xuất toàn bộ cây thành tập quy tắc NẾU-THÌ."""
-    stored = _TREES.get(tree_id)
-    if stored is None:
-        raise HTTPException(status_code=404, detail=f"Không tìm thấy tree_id '{tree_id}'.")
+    stored = _get_tree(tree_id)
 
-    rules = extract_rules(stored.tree)
+    rules = extract_rules(_pick_version(stored, version))
     return {
         "tree_id": tree_id,
         "count": len(rules),
@@ -302,6 +364,7 @@ def get_rules(tree_id: str) -> dict[str, object]:
                 "label": r.label,
                 "rule_text": r.to_vietnamese(),
                 "class_counts": r.class_counts,
+                "is_default": r.is_default,
             }
             for r in rules
         ],
@@ -309,17 +372,21 @@ def get_rules(tree_id: str) -> dict[str, object]:
 
 
 @app.post("/trees/{tree_id}/counterfactual")
-def get_counterfactual(tree_id: str, req: CounterfactualRequest) -> dict[str, object]:
+def get_counterfactual(
+    tree_id: str, req: CounterfactualRequest, version: TreeVersion | None = None
+) -> dict[str, object]:
     """Tìm phản thực tế tối tiểu cho một hồ sơ."""
-    stored = _TREES.get(tree_id)
-    if stored is None:
-        raise HTTPException(status_code=404, detail=f"Không tìm thấy tree_id '{tree_id}'.")
+    stored = _get_tree(tree_id)
 
-    cf = find_counterfactual(stored.tree, req.row, target_label=req.target_label)
+    row, filled = _complete(stored, req.row)
+    cf = find_counterfactual(
+        _pick_version(stored, version), row, target_label=req.target_label, domains=stored.domains
+    )
     if cf is None:
         return {
             "found": False,
-            "message": "Không tìm thấy lá nào mang nhãn mục tiêu khác để đổi kết quả.",
+            "message": "Không có cách đổi nào đạt được kết quả mong muốn trên cây này.",
+            "filled_values": filled,
         }
     return {
         "found": True,
@@ -338,6 +405,7 @@ def get_counterfactual(tree_id: str, req: CounterfactualRequest) -> dict[str, ob
             for c in cf.changes
         ],
         "message": cf.to_vietnamese(),
+        "filled_values": filled,
     }
 
 
@@ -354,9 +422,10 @@ def cross_validate_dataset(dataset_id: str, req: CrossValidateRequest) -> dict[s
             target_column=req.target_column,
             from_text=True,
             missing_tokens=stored.missing_tokens,
+            column_types=req.column_types,
         )
         cv = k_fold_cross_validate(
-            full_ds,
+            drop_features(full_ds, req.excluded_features),
             k=req.k,
             criterion=req.criterion,
             max_depth=req.max_depth,
@@ -380,22 +449,21 @@ def cross_validate_dataset(dataset_id: str, req: CrossValidateRequest) -> dict[s
 
 
 @app.post("/trees/{tree_id}/fairness")
-def check_fairness(tree_id: str, req: FairnessRequest) -> dict[str, object]:
+def check_fairness(
+    tree_id: str, req: FairnessRequest, version: TreeVersion | None = None
+) -> dict[str, object]:
     """Kiểm tra công bằng theo nhóm trên tập kiểm tra bằng hàm của lõi eval/."""
-    stored = _TREES.get(tree_id)
-    if stored is None:
-        raise HTTPException(status_code=404, detail=f"Không tìm thấy tree_id '{tree_id}'.")
+    stored = _get_tree(tree_id)
 
-    if req.sensitive_feature not in stored.test_dataset.features:
+    if req.sensitive_feature not in stored.test_raw_rows[0]:
         raise HTTPException(
             status_code=400,
             detail=f"Không tìm thấy cột nhạy cảm '{req.sensitive_feature}' trong tập dữ liệu.",
         )
 
-    preds = predict(stored.tree, stored.test_dataset.rows)
-    sens_vals = [
-        str(row.get(req.sensitive_feature) or "(thiếu)") for row in stored.test_raw_rows
-    ]
+    preds = predict(_pick_version(stored, version), stored.test_dataset.rows)
+    raw_vals = [row[req.sensitive_feature] for row in stored.test_raw_rows]
+    sens_vals = ["(thiếu)" if val is None else str(val) for val in raw_vals]
     report = group_fairness_audit(
         preds,
         sens_vals,
@@ -406,6 +474,7 @@ def check_fairness(tree_id: str, req: FairnessRequest) -> dict[str, object]:
     return {
         "tree_id": tree_id,
         "sensitive_feature": report.sensitive_feature,
+        "used_in_training": report.sensitive_feature in stored.test_dataset.features,
         "positive_label": report.positive_label,
         "min_group_size": report.min_group_size,
         "group_counts": report.group_counts,

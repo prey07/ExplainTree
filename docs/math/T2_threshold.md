@@ -67,7 +67,7 @@ Xét 5 mẫu với thuộc tính liên tục `A` (thu nhập, triệu đồng) v
 ## 5. Độ phức tạp
 
 - **Thời gian:**
-  1. Sắp xếp `n` cặp `(A(i), y_i)` theo `A(i)`: `O(n log n)`.
+  1. Đếm số lần xuất hiện của mỗi cặp `(A(i), y_i)`: `O(n)` trung bình (bảng băm). Sắp xếp `u ≤ n` cặp khác nhau theo giá trị: `O(u log u)`, xấu nhất `O(n log n)` khi mọi giá trị khác nhau.
   2. Duyệt tuyến tính một lượt từ trái sang phải, cập nhật bảng đếm lớp `left_counts` và `right_counts` trong `O(|C|)` tại mỗi điểm biên: `O(n · |C|)`. Vì số lớp `|C|` là hằng số nhỏ so với `n`, bước quét tốn `O(n)`.
   - **Tổng thời gian:** **`O(n log n)`** cho mỗi thuộc tính.
 - **Bộ nhớ:** **`O(n)`** để lưu mảng đã sắp xếp và bảng đếm lớp.

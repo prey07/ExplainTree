@@ -17,8 +17,8 @@ Với hồ sơ `(tuoi = 25, diem = 6)`:
   - Thuật toán trả về nghiệm tối tiểu `num_changes = 1`.
 
 ## (c) 5 câu hỏi giảng viên có thể hỏi & gợi ý trả lời
-1. **Tập quy tắc xuất ra có tương đương cây gốc không?** — Có: mỗi lá ứng đúng 1 quy tắc rời nhau, nên với mọi hồ sơ đã có giá trị hợp lệ, `predict_with_rules(extract_rules(tree), row) == predict_one(tree, row)`.
-2. **Vì sao thuật toán phản thực tế cho nghiệm tối tiểu (T4)?** — Vì nó duyệt mọi lá có nhãn mong muốn và chỉ cắt tỉa (nhánh cận) khi số thuộc tính đã đổi `≥` nghiệm tốt nhất hiện có, không bỏ sót lá tốt hơn.
-3. **Nếu một thuộc tính số xuất hiện 2 lần trên đường đi thì đếm mấy lần?** — Thuật toán lưu `changed` theo tên thuộc tính (`dict[str, FeatureChange]`), nên chỉ tính là 1 thuộc tính thay đổi.
-4. **Độ phức tạp của tìm phản thực tế là bao nhiêu?** — Trường hợp xấu nhất duyệt qua `O(L · d)` với `L` là số lá và `d` là độ sâu cây.
-5. **Nếu cây chỉ có 1 nhãn duy nhất thì phản thực tế trả gì?** — Trả về `None` vì không tồn tại lá nào mang nhãn khác.
+1. **Tập quy tắc xuất ra có tương đương cây gốc không?** — Có: mỗi lá ứng đúng 1 quy tắc, và mỗi nút rời rạc có thêm 1 quy tắc mặc định "không thuộc {các nhánh}" cho giá trị nút chưa gặp. Các quy tắc rời nhau và phủ hết mọi trường hợp, nên với mọi hồ sơ đủ giá trị, `predict_with_rules(extract_rules(tree), row) == predict_one(tree, row)`.
+2. **Vì sao thuật toán phản thực tế cho nghiệm tối tiểu (T4)?** — Vì mọi hồ sơ có nhãn mong muốn đều thỏa một quy tắc trong tập quy tắc, và thuật toán xét hết các quy tắc đó rồi chọn quy tắc mà hồ sơ vi phạm ít thuộc tính nhất.
+3. **Nếu một thuộc tính số xuất hiện 2 lần trên đường đi thì đếm mấy lần?** — Các điều kiện trên cùng thuộc tính được gộp thành một khoảng `(lo, hi]`, nên chỉ tính là 1 thuộc tính thay đổi.
+4. **Độ phức tạp của tìm phản thực tế là bao nhiêu?** — Duyệt mọi quy tắc (không quá số nút `N`), mỗi quy tắc dài tối đa `d` điều kiện; xem công thức đầy đủ trong `docs/math/01_do_phuc_tap.md`.
+5. **Nếu cây chỉ có 1 nhãn duy nhất thì phản thực tế trả gì?** — Trả về `None` vì không có quy tắc nào mang nhãn khác.

@@ -25,9 +25,9 @@ class _SplitChoice:
 
 @dataclass(frozen=True)
 class _NodeTask:
-    """Trạng thái dữ liệu, thuộc tính còn lại và độ sâu tại một nút đang dựng."""
+    """Các dòng đi tới nút (theo chỉ số), thuộc tính còn lại và độ sâu tại một nút đang dựng."""
 
-    dataset: Dataset
+    indices: list[int]
     features: list[str]
     depth: int
 
@@ -38,11 +38,7 @@ def _majority_label(counts: dict[str, int]) -> str:
     Ví dụ: ``{'yes': 2, 'no': 2}`` trả về ``'no'``.
     """
     max_freq = max(counts.values())
-    candidates: list[str] = []
-    for lbl, freq in counts.items():
-        if freq == max_freq:
-            candidates.append(lbl)
-    return min(candidates)
+    return min(lbl for lbl, freq in counts.items() if freq == max_freq)
 
 
 def _make_leaf(labels: list[str]) -> Node:
@@ -66,6 +62,28 @@ def _has_missing(dataset: Dataset) -> bool:
     return False
 
 
+def _read_columns(
+    dataset: Dataset,
+) -> tuple[dict[str, list[str]], dict[str, list[float]]]:
+    """Chuyển bảng từ theo dòng sang theo cột và đổi kiểu đúng một lần cho cả cây.
+
+    Trả về (các cột rời rạc, các cột số). Ví dụ: ``rows=[{'x': 1}, {'x': 2}]`` cho cột số
+    ``{'x': [1.0, 2.0]}``.
+    """
+    text_columns: dict[str, list[str]] = {}
+    number_columns: dict[str, list[float]] = {}
+    for feat in dataset.features:
+        column = [row[feat] for row in dataset.rows]
+        if dataset.feature_types[feat] == "categorical":
+            text_columns[feat] = [str(val) for val in column]
+            continue
+        numbers = [float(val) for val in column if isinstance(val, (int, float))]
+        if len(numbers) != len(column):
+            raise DataFormatError(f"Cột số '{feat}' có giá trị không phải số.")
+        number_columns[feat] = numbers
+    return text_columns, number_columns
+
+
 @dataclass(frozen=True)
 class TreeConfig:
     """Cấu hình dựng cây quyết định."""
@@ -79,11 +97,13 @@ class TreeConfig:
 class TreeBuilder:
     """Bộ dựng cây quyết định ID3/C4.5 đóng gói cấu hình để tránh truyền lặp tham số."""
 
-    def __init__(self, config: TreeConfig) -> None:
-        """Khởi tạo bộ dựng cây với cấu hình ``TreeConfig``.
+    def __init__(self, dataset: Dataset, config: TreeConfig) -> None:
+        """Khởi tạo bộ dựng cây với dữ liệu và cấu hình ``TreeConfig``.
 
-        Ví dụ: ``TreeBuilder(TreeConfig('id3', max_depth=3, min_samples_leaf=2))``.
+        Ví dụ: ``TreeBuilder(ds, TreeConfig('id3', max_depth=3, min_samples_leaf=2))``.
         """
+        self.text_columns, self.number_columns = _read_columns(dataset)
+        self.labels = dataset.labels
         self.criterion = config.criterion
         self.max_depth = config.max_depth
         self.min_samples_leaf = config.min_samples_leaf
@@ -100,54 +120,54 @@ class TreeBuilder:
             return score >= 0.0
         return score > 0.0
 
-    def _score_categorical(self, dataset: Dataset, feat: str) -> _SplitChoice | None:
+    def _score_categorical(
+        self, feat: str, indices: list[int], labels: list[str]
+    ) -> _SplitChoice | None:
         """Tính điểm phép chia cho một thuộc tính rời rạc.
 
         Ví dụ: cột có 2 giá trị ``['a','a','b','b']`` và nhãn thuần trả về ``score=1.0``.
         """
-        cat_vals: list[str] = []
-        for row in dataset.rows:
-            cat_vals.append(str(row[feat]))
+        column = self.text_columns[feat]
+        cat_vals = [column[idx] for idx in indices]
         counts = Counter(cat_vals)
         if len(counts) < 2 or min(counts.values()) < self.min_samples_leaf:
             return None
         score = (
-            information_gain(cat_vals, dataset.labels)
+            information_gain(cat_vals, labels)
             if self.criterion == "id3"
-            else gain_ratio(cat_vals, dataset.labels)
+            else gain_ratio(cat_vals, labels)
         )
         return _SplitChoice(feature=feat, kind="categorical", score=score)
 
-    def _score_numeric(self, dataset: Dataset, feat: str) -> _SplitChoice | None:
+    def _score_numeric(
+        self, feat: str, indices: list[int], labels: list[str]
+    ) -> _SplitChoice | None:
         """Tính điểm phép chia và ngưỡng tối ưu cho một thuộc tính liên tục.
 
         Ví dụ: cột số ``[1, 2, 10, 12]`` với nhãn ``['no','no','yes','yes']`` trả về ngưỡng ``6.0``.
         """
         from explaintree.data.threshold import best_numeric_threshold
 
-        num_vals: list[float] = []
-        for row in dataset.rows:
-            val = row[feat]
-            if isinstance(val, (int, float)):
-                num_vals.append(float(val))
+        column = self.number_columns[feat]
+        num_vals = [column[idx] for idx in indices]
         res = best_numeric_threshold(
-            num_vals, dataset.labels, criterion=self.criterion, min_samples_leaf=self.min_samples_leaf
+            num_vals, labels, criterion=self.criterion, min_samples_leaf=self.min_samples_leaf
         )
         if res is None:
             return None
         return _SplitChoice(feature=feat, kind="numeric", score=res.score, threshold=res.threshold)
 
-    def _find_best_split(self, dataset: Dataset, features: list[str]) -> _SplitChoice | None:
+    def _find_best_split(self, task: _NodeTask, labels: list[str]) -> _SplitChoice | None:
         """Chọn thuộc tính (và ngưỡng nếu numeric) có điểm cao nhất.
 
         Ví dụ: so sánh 2 cột có điểm ``0.3`` và ``0.8`` sẽ trả về cột ``0.8``.
         """
         best: _SplitChoice | None = None
-        for feat in features:
+        for feat in task.features:
             choice = (
-                self._score_categorical(dataset, feat)
-                if dataset.feature_types[feat] == "categorical"
-                else self._score_numeric(dataset, feat)
+                self._score_categorical(feat, task.indices, labels)
+                if feat in self.text_columns
+                else self._score_numeric(feat, task.indices, labels)
             )
             if choice is None or not self._is_valid_score(choice.score):
                 continue
@@ -155,80 +175,58 @@ class TreeBuilder:
                 best = choice
         return best
 
-    def _subset(self, dataset: Dataset, indices: list[int]) -> Dataset:
-        """Tạo Dataset con từ danh sách chỉ số dòng.
-
-        Ví dụ: ``indices=[0, 2]`` trả về Dataset gồm 2 dòng tương ứng.
-        """
-        sub_rows: list[dict[str, ValueType]] = []
-        sub_labels: list[str] = []
-        for idx in indices:
-            sub_rows.append(dataset.rows[idx])
-            sub_labels.append(dataset.labels[idx])
-        return Dataset(
-            features=dataset.features,
-            target=dataset.target,
-            feature_types=dataset.feature_types,
-            rows=sub_rows,
-            labels=sub_labels,
-        )
-
-    def _partition_indices(self, dataset: Dataset, split: _SplitChoice) -> dict[str, list[int]]:
+    def _partition_indices(self, indices: list[int], split: _SplitChoice) -> dict[str, list[int]]:
         """Phân nhóm chỉ số dòng theo từng nhánh của phép chia.
 
         Ví dụ: phép chia số với ngưỡng ``5.0`` trả về dict gồm hai khóa ``'<='`` và ``'>'``.
         """
-        groups: dict[str, list[int]] = {}
         if split.kind == "categorical":
-            for idx, row in enumerate(dataset.rows):
-                key = str(row[split.feature])
-                groups.setdefault(key, []).append(idx)
+            groups: dict[str, list[int]] = {}
+            text_column = self.text_columns[split.feature]
+            for idx in indices:
+                groups.setdefault(text_column[idx], []).append(idx)
             return groups
 
         assert split.threshold is not None
-        groups = {"<=": [], ">": []}
-        for idx, row in enumerate(dataset.rows):
-            val = row[split.feature]
-            if isinstance(val, (int, float)):
-                branch_key = "<=" if float(val) <= split.threshold else ">"
-                groups[branch_key].append(idx)
-        return groups
+        numbers = self.number_columns[split.feature]
+        return {
+            "<=": [idx for idx in indices if numbers[idx] <= split.threshold],
+            ">": [idx for idx in indices if numbers[idx] > split.threshold],
+        }
 
     def _build_children(self, task: _NodeTask, split: _SplitChoice) -> dict[str, Node]:
         """Dựng từ điển các nút con bằng cách gom chung một vòng lặp cho mọi nhánh.
 
         Ví dụ: nút số có 2 nhánh ``'<='`` và ``'>'`` gọi đệ quy ``grow`` cho từng nhánh.
         """
-        groups = self._partition_indices(task.dataset, split)
+        groups = self._partition_indices(task.indices, split)
         next_features = task.features
         if split.kind == "categorical":
-            next_features = []
-            for feat in task.features:
-                if feat != split.feature:
-                    next_features.append(feat)
+            next_features = [feat for feat in task.features if feat != split.feature]
 
         children: dict[str, Node] = {}
         for branch_key in sorted(groups):
-            sub_ds = self._subset(task.dataset, groups[branch_key])
-            children[branch_key] = self.grow(_NodeTask(sub_ds, next_features, task.depth + 1))
+            child_task = _NodeTask(groups[branch_key], next_features, task.depth + 1)
+            children[branch_key] = self.grow(child_task)
         return children
 
     def grow(self, task: _NodeTask) -> Node:
         """Đệ quy dựng một nút của cây ID3/C4.5 theo các điều kiện dừng.
 
-        Ví dụ: nếu ``task.dataset`` chỉ còn 1 nhãn thì trả về nút lá ngay.
+        Ví dụ: nếu các dòng tới nút chỉ còn 1 nhãn thì trả về nút lá ngay.
         """
-        counts = dict(Counter(task.dataset.labels))
+        labels = [self.labels[idx] for idx in task.indices]
+        counts = dict(Counter(labels))
         if len(counts) == 1:
-            return _make_leaf(task.dataset.labels)
+            return _make_leaf(labels)
         if self.max_depth is not None and task.depth >= self.max_depth:
-            return _make_leaf(task.dataset.labels)
-        if len(task.dataset) < 2 * self.min_samples_leaf or not task.features:
-            return _make_leaf(task.dataset.labels)
+            return _make_leaf(labels)
+        if len(labels) < 2 * self.min_samples_leaf or not task.features:
+            return _make_leaf(labels)
 
-        split = self._find_best_split(task.dataset, task.features)
+        split = self._find_best_split(task, labels)
         if split is None:
-            return _make_leaf(task.dataset.labels)
+            return _make_leaf(labels)
 
         children = self._build_children(task, split)
         return Node(
@@ -263,7 +261,8 @@ def build_tree(
         raise DataFormatError("Dữ liệu còn giá trị thiếu. Hãy điền giá trị thiếu trước khi dựng cây.")
 
     config = TreeConfig(criterion, max_depth, min_samples_leaf, allow_zero_gain)
-    return TreeBuilder(config).grow(_NodeTask(dataset, list(dataset.features), 0))
+    all_rows = list(range(len(dataset)))
+    return TreeBuilder(dataset, config).grow(_NodeTask(all_rows, list(dataset.features), 0))
 
 
 def predict_one(root: Node, row: dict[str, ValueType]) -> str:
